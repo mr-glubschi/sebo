@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import { folderPath, routePath, type Route, type Tree } from "./library";
   import { selection } from "./selection.svelte";
+  import { theme, THEME_LABELS } from "./theme.svelte";
   import { toasts } from "./toast.svelte";
 
   interface Props {
@@ -262,6 +263,15 @@
         {importing ? "Importiere …" : "Importieren"}
       </button>
       <a class="button secondary" href="/api/export" download>Exportieren</a>
+      <button
+        type="button"
+        class="secondary theme"
+        onclick={() => theme.cycle()}
+        title="Darstellung: {THEME_LABELS[theme.value]} (klicken zum Wechseln)"
+        aria-label="Darstellung: {THEME_LABELS[theme.value]}"
+      >
+        <Icon name={theme.value === "light" ? "sun" : theme.value === "dark" ? "moon" : "monitor"} />
+      </button>
       <input
         bind:this={fileInput}
         type="file"
@@ -385,7 +395,7 @@
 
   .transfer {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr auto;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
   }
@@ -394,6 +404,11 @@
     font-size: 0.9rem;
     font-weight: 500;
     padding-inline: 0.5rem;
+  }
+
+  .theme {
+    display: grid;
+    place-items: center;
   }
 
   .logout {

@@ -20,7 +20,7 @@ Eine schlanke, selbst gehostete Bookmark-Verwaltung für Unraid. Bookmarks ersch
 - **Import und Export**: im HTML-Format, das alle Browser und Raindrop beherrschen. Ordner bleiben erhalten, doppelte Adressen werden übersprungen. Favoriten, Ordner-Symbole und -Farben kennt das Format nicht, sie gehen beim Export verloren.
 - **Handy-tauglich**: als Web-App installierbar; unter Android Links direkt über „Teilen“ speichern
 - **Automatische Sicherung**: tägliche Kopie der Datenbank, die letzten 7 Tage werden aufbewahrt
-- **Hell und dunkel**: folgt der Einstellung des Geräts
+- **Hell und dunkel**: Farben nach [Catppuccin](https://catppuccin.com/) (Latte hell, Mocha dunkel). Der Knopf neben „Exportieren“ wechselt zwischen System, Hell und Dunkel; Standard ist System. Die Wahl merkt sich der Browser.
 
 Gespeichert werden nur Titel, URL und Vorschaubilder, keine Seiteninhalte. Die Bilder liefert SEBO selbst aus, fremde Seiten erfahren also nicht, wann du deine Bookmarks ansiehst.
 

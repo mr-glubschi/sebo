@@ -65,15 +65,11 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: color-mix(in srgb, var(--tint) 22%, transparent);
-    color: var(--text);
-  }
-
-  @media (prefers-color-scheme: dark) {
-    .thumb {
-      background: color-mix(in srgb, var(--tint) 16%, transparent);
-      color: var(--tint);
-    }
+    background: light-dark(
+      color-mix(in srgb, var(--tint) 22%, transparent),
+      color-mix(in srgb, var(--tint) 16%, transparent)
+    );
+    color: light-dark(var(--text), var(--tint));
   }
 
   .thumb.image {
