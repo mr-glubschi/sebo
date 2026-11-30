@@ -1,8 +1,6 @@
 /target/
 node_modules/
 dist/
-build/
-.svelte-kit/
 /data/
 *.db
 *.db-journal

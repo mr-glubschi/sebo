@@ -37,9 +37,7 @@
   --muted: light-dark(var(--ctp-subtext1), var(--ctp-subtext0));
   --accent: var(--ctp-mauve);
   --accent-text: light-dark(var(--ctp-base), var(--ctp-crust));
-  --link: var(--ctp-blue);
   --danger: var(--ctp-red);
-  --danger-strong: var(--ctp-red);
   --danger-text: light-dark(var(--ctp-base), var(--ctp-crust));
   --star: var(--ctp-yellow);
   --border: var(--ctp-surface0);
@@ -165,8 +163,8 @@ button.icon:hover {
 
 button.danger {
   color: var(--danger-text);
-  background: var(--danger-strong);
-  border-color: var(--danger-strong);
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 button.danger-text {

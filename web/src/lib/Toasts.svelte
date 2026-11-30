@@ -47,6 +47,6 @@
 
   .toast.error {
     color: var(--danger-text);
-    background: var(--danger-strong);
+    background: var(--danger);
   }
 </style>
