@@ -2,6 +2,24 @@
   import type { Bookmark } from "./bindings/Bookmark";
   import { host, hue } from "./library";
 
+  // Akzentfarben der Catppuccin-Palette für Platzhalter ohne Bild, je nach Hostname.
+  const TINTS = [
+    "rosewater",
+    "flamingo",
+    "pink",
+    "mauve",
+    "red",
+    "maroon",
+    "peach",
+    "yellow",
+    "green",
+    "teal",
+    "sky",
+    "sapphire",
+    "blue",
+    "lavender",
+  ];
+
   interface Props {
     bookmark: Bookmark;
     /** `image`: Vorschaubild, sonst Favicon groß. `icon`: nur Favicon. */
@@ -32,7 +50,7 @@
   }
 </script>
 
-<div class="thumb {kind}" style:--hue={hue(host(bookmark.url))}>
+<div class="thumb {kind}" style:--tint={`var(--ctp-${TINTS[hue(host(bookmark.url)) % TINTS.length]})`}>
   {#if shown.type === "image"}
     <img class="cover" src={shown.src} alt="" loading="lazy" decoding="async" onerror={() => fail(shown.src)} />
   {:else if shown.type === "icon"}
@@ -47,14 +65,14 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: hsl(var(--hue) 35% 88%);
-    color: hsl(var(--hue) 45% 30%);
+    background: color-mix(in srgb, var(--tint) 22%, transparent);
+    color: var(--text);
   }
 
   @media (prefers-color-scheme: dark) {
     .thumb {
-      background: hsl(var(--hue) 20% 22%);
-      color: hsl(var(--hue) 45% 78%);
+      background: color-mix(in srgb, var(--tint) 16%, transparent);
+      color: var(--tint);
     }
   }
 
@@ -81,9 +99,9 @@
     width: 48px;
     height: 48px;
     padding: 8px;
-    background: #fff;
+    background: var(--icon-bg);
     border-radius: 12px;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow) 15%, transparent);
   }
 
   .icon .icon {
@@ -94,7 +112,7 @@
 
   /* Favicon auf hellem Grund, viele sind für helle Seiten gemacht. */
   .thumb.icon:has(img) {
-    background: #fff;
+    background: var(--icon-bg);
   }
 
   .letter {

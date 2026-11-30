@@ -136,7 +136,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--shadow) 22%, transparent);
   }
 
   .menu:focus {
@@ -175,7 +175,7 @@
     position: fixed;
     inset: 0;
     z-index: 69;
-    background: rgb(0 0 0 / 0.4);
+    background: color-mix(in srgb, var(--shadow) 40%, transparent);
   }
 
   /* Handy: Blatt von unten mit großen Zielen */

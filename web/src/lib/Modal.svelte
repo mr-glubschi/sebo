@@ -50,11 +50,11 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+    box-shadow: 0 10px 40px color-mix(in srgb, var(--shadow) 25%, transparent);
   }
 
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.45);
+    background: color-mix(in srgb, var(--shadow) 45%, transparent);
   }
 
   .inner {

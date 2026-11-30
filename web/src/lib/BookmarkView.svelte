@@ -394,13 +394,13 @@
   .cards .check {
     top: 0.5rem;
     left: 0.5rem;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 25%, transparent);
   }
 
   .fav {
     flex: none;
     display: grid;
-    color: #e0a100;
+    color: var(--star);
   }
 
   .fav :global(svg) {
@@ -511,7 +511,7 @@
   .cards .edit {
     top: 0.4rem;
     right: 0.4rem;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 20%, transparent);
   }
 
   /* Liste */

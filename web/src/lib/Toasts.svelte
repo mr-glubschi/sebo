@@ -36,7 +36,7 @@
     color: var(--bg);
     background: var(--text);
     border: none;
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 25%, transparent);
     overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 4;
@@ -46,7 +46,7 @@
   }
 
   .toast.error {
-    color: #fff;
+    color: var(--danger-text);
     background: var(--danger-strong);
   }
 </style>

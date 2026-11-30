@@ -1,30 +1,67 @@
 :root {
-  --bg: #f6f6f4;
-  --surface: #ffffff;
-  --text: #1c1c1a;
-  --muted: #6b6b66;
-  --accent: #2f6f5e;
-  --accent-text: #ffffff;
-  --danger: #b3261e;
-  --danger-strong: #b3261e;
-  --border: #e2e2dc;
-  --hover: rgb(0 0 0 / 0.05);
-  --selected: rgb(47 111 94 / 0.14);
-  --mark: rgb(255 214 0 / 0.45);
-  --drop: rgb(47 111 94 / 0.3);
+  /* Catppuccin Latte (hell), https://catppuccin.com/palette/ */
+  --ctp-rosewater: #dc8a78;
+  --ctp-flamingo: #dd7878;
+  --ctp-pink: #ea76cb;
+  --ctp-mauve: #8839ef;
+  --ctp-red: #d20f39;
+  --ctp-maroon: #e64553;
+  --ctp-peach: #fe640b;
+  --ctp-yellow: #df8e1d;
+  --ctp-green: #40a02b;
+  --ctp-teal: #179299;
+  --ctp-sky: #04a5e5;
+  --ctp-sapphire: #209fb5;
+  --ctp-blue: #1e66f5;
+  --ctp-lavender: #7287fd;
+  --ctp-text: #4c4f69;
+  --ctp-subtext1: #5c5f77;
+  --ctp-subtext0: #6c6f85;
+  --ctp-overlay2: #7c7f93;
+  --ctp-overlay1: #8c8fa1;
+  --ctp-overlay0: #9ca0b0;
+  --ctp-surface2: #acb0be;
+  --ctp-surface1: #bcc0cc;
+  --ctp-surface0: #ccd0da;
+  --ctp-base: #eff1f5;
+  --ctp-mantle: #e6e9ef;
+  --ctp-crust: #dce0e8;
+
+  /* Rollen nach dem Catppuccin-Styleguide */
+  --bg: var(--ctp-mantle);
+  --surface: var(--ctp-base);
+  --text: var(--ctp-text);
+  --muted: var(--ctp-subtext1);
+  --accent: var(--ctp-mauve);
+  --accent-text: var(--ctp-base);
+  --link: var(--ctp-blue);
+  --danger: var(--ctp-red);
+  --danger-strong: var(--ctp-red);
+  --danger-text: var(--ctp-base);
+  --star: var(--ctp-yellow);
+  --border: var(--ctp-surface0);
+  --hover: color-mix(in srgb, var(--ctp-overlay2) 12%, transparent);
+  --selected: color-mix(in srgb, var(--ctp-mauve) 12%, transparent);
+  --mark: color-mix(in srgb, var(--ctp-yellow) 35%, transparent);
+  --drop: color-mix(in srgb, var(--ctp-mauve) 22%, transparent);
+  --text-selection: color-mix(in srgb, var(--ctp-overlay2) 30%, transparent);
+  /* Schatten und Abdunkelung: Mocha Crust */
+  --shadow: #11111b;
+  /* Fläche hinter Favicons: viele sind für helle Seiten gemacht (Latte Base) */
+  --icon-bg: #eff1f5;
   --radius: 10px;
-  /* Ordnerfarben (folderColors.ts), mind. 3:1 gegen alle Seitenleisten-Hintergründe */
-  --folder-red: #c62828;
-  --folder-orange: #ad4500;
-  --folder-yellow: #8a5d00;
-  --folder-green: #2a7230;
-  --folder-teal: #006b5f;
-  --folder-blue: #1565c0;
-  --folder-indigo: #3f51b5;
-  --folder-purple: #7b1fa2;
-  --folder-pink: #c2185b;
-  --folder-brown: #795548;
-  --folder-gray: #616161;
+  /* Ordnerfarben (folderColors.ts) */
+  --folder-red: var(--ctp-red);
+  --folder-orange: var(--ctp-peach);
+  --folder-yellow: var(--ctp-yellow);
+  --folder-green: var(--ctp-green);
+  --folder-teal: var(--ctp-teal);
+  --folder-blue: var(--ctp-blue);
+  --folder-indigo: var(--ctp-lavender);
+  --folder-purple: var(--ctp-mauve);
+  --folder-pink: var(--ctp-pink);
+  --folder-brown: var(--ctp-rosewater);
+  --folder-gray: var(--ctp-overlay2);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
   color-scheme: light dark;
@@ -32,29 +69,41 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161615;
-    --surface: #1f1f1d;
-    --text: #ececea;
-    --muted: #9a9a94;
-    --accent: #6cc3a8;
-    --accent-text: #10201b;
-    --danger: #f2b8b5;
-    --border: #2e2e2b;
-    --hover: rgb(255 255 255 / 0.06);
-    --selected: rgb(108 195 168 / 0.18);
-    --mark: rgb(255 214 0 / 0.3);
-    --drop: rgb(108 195 168 / 0.35);
-    --folder-red: #ff9e97;
-    --folder-orange: #ffab70;
-    --folder-yellow: #f5c542;
-    --folder-green: #81c784;
-    --folder-teal: #4dd0c4;
-    --folder-blue: #8fb9ff;
-    --folder-indigo: #aab2ff;
-    --folder-purple: #dba8e4;
-    --folder-pink: #f7a1bf;
-    --folder-brown: #d2b597;
-    --folder-gray: #b8b8b8;
+    /* Catppuccin Mocha (dunkel) */
+    --ctp-rosewater: #f5e0dc;
+    --ctp-flamingo: #f2cdcd;
+    --ctp-pink: #f5c2e7;
+    --ctp-mauve: #cba6f7;
+    --ctp-red: #f38ba8;
+    --ctp-maroon: #eba0ac;
+    --ctp-peach: #fab387;
+    --ctp-yellow: #f9e2af;
+    --ctp-green: #a6e3a1;
+    --ctp-teal: #94e2d5;
+    --ctp-sky: #89dceb;
+    --ctp-sapphire: #74c7ec;
+    --ctp-blue: #89b4fa;
+    --ctp-lavender: #b4befe;
+    --ctp-text: #cdd6f4;
+    --ctp-subtext1: #bac2de;
+    --ctp-subtext0: #a6adc8;
+    --ctp-overlay2: #9399b2;
+    --ctp-overlay1: #7f849c;
+    --ctp-overlay0: #6c7086;
+    --ctp-surface2: #585b70;
+    --ctp-surface1: #45475a;
+    --ctp-surface0: #313244;
+    --ctp-base: #1e1e2e;
+    --ctp-mantle: #181825;
+    --ctp-crust: #11111b;
+
+    --muted: var(--ctp-subtext0);
+    --accent-text: var(--ctp-crust);
+    --danger-text: var(--ctp-crust);
+    --hover: color-mix(in srgb, var(--ctp-overlay2) 14%, transparent);
+    --selected: color-mix(in srgb, var(--ctp-mauve) 18%, transparent);
+    --mark: color-mix(in srgb, var(--ctp-yellow) 30%, transparent);
+    --drop: color-mix(in srgb, var(--ctp-mauve) 30%, transparent);
   }
 }
 
@@ -67,6 +116,11 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  caret-color: var(--ctp-rosewater);
+}
+
+::selection {
+  background: var(--text-selection);
 }
 
 input[type="text"],
@@ -123,7 +177,7 @@ button.icon:hover {
 }
 
 button.danger {
-  color: #fff;
+  color: var(--danger-text);
   background: var(--danger-strong);
   border-color: var(--danger-strong);
 }

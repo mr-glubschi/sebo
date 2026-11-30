@@ -1,7 +1,8 @@
 // Feste Farbpalette für Ordner-Symbole. In der DB steht nur der Schlüssel; die
 // Farbwerte stehen als `--folder-<schlüssel>` in app.css (je für hell und dunkel).
-// Jede Farbe hat gegen alle Hintergründe der Seitenleiste (auch ausgewählt und
-// beim Ziehen) mindestens 3:1 Kontrast. Ohne Farbe: Akzentfarbe.
+// Die Werte sind Catppuccin-Farben (Latte hell, Mocha dunkel). In Mocha haben alle
+// gegen die Seitenleiste mindestens 3:1 Kontrast, in Latte erreichen die hellen
+// Töne (Peach, Yellow, Pink, Rosewater, Lavender, Green) das nicht. Ohne Farbe: Akzentfarbe.
 
 export const FOLDER_COLORS: Record<string, string> = {
   red: "Rot",

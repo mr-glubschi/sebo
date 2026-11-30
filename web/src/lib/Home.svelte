@@ -1219,7 +1219,7 @@
     background: var(--surface);
     border: 1px solid var(--accent);
     border-radius: calc(var(--radius) - 4px);
-    box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow) 25%, transparent);
     pointer-events: none;
   }
 
@@ -1341,7 +1341,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 999px;
-    box-shadow: 0 6px 24px rgb(0 0 0 / 0.22);
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--shadow) 22%, transparent);
     transform: translateX(-50%);
   }
 
@@ -1386,7 +1386,7 @@
     .menu-open aside {
       transform: none;
       visibility: visible;
-      box-shadow: 0 0 40px rgb(0 0 0 / 0.3);
+      box-shadow: 0 0 40px color-mix(in srgb, var(--shadow) 30%, transparent);
     }
 
     .menu-open .backdrop {
@@ -1396,7 +1396,7 @@
       z-index: 15;
       width: 100%;
       padding: 0;
-      background: rgb(0 0 0 / 0.4);
+      background: color-mix(in srgb, var(--shadow) 40%, transparent);
       border: none;
       border-radius: 0;
     }
