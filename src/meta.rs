@@ -1,4 +1,4 @@
-//! Titel, Vorschaubild und Favicon aus dem HTML einer Seite lesen.
+//! Reads the title, preview image and favicon from the HTML of a page.
 
 use scraper::{Html, Selector};
 use url::Url;
@@ -7,7 +7,7 @@ use url::Url;
 pub struct PageMeta {
     pub title: Option<String>,
     pub image: Option<Url>,
-    /// Favicon-Kandidaten, beste zuerst. `/favicon.ico` steht immer am Ende.
+    /// Favicon candidates, best first. `/favicon.ico` is always last.
     pub icons: Vec<Url>,
 }
 
@@ -15,22 +15,22 @@ pub const MAX_TITLE_CHARS: usize = 300;
 const MAX_ICON_CANDIDATES: usize = 8;
 
 pub fn parse(html: &str, page_url: &Url) -> PageMeta {
-    // Titel, Meta-Tags und Icons stehen im Kopf: der Rest der Seite wird nicht gebraucht.
+    // Title, meta tags and icons live in the head: the rest of the page is not needed.
     let head = match find_ascii_ci(html, "<body") {
         Some(end) => &html[..end],
         None => html,
     };
     if !nesting_within(head, MAX_NESTING) {
-        tracing::info!("Seite {page_url} ist zu tief verschachtelt, wird nicht ausgewertet");
+        tracing::info!("Page {page_url} is nested too deeply, not evaluated");
         return PageMeta {
             icons: page_url.join("/favicon.ico").into_iter().collect(),
             ..Default::default()
         };
     }
     let document = Html::parse_document(head);
-    let selector = |s: &str| Selector::parse(s).expect("gültiger Selektor");
+    let selector = |s: &str| Selector::parse(s).expect("valid selector");
 
-    // <base href> berücksichtigen, aber nur http(s).
+    // Respect <base href>, but only http(s).
     let base = document
         .select(&selector("base[href]"))
         .next()
@@ -90,7 +90,7 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
         let is_svg = kind.contains("svg") || path.ends_with(".svg");
         let is_png = kind.contains("png") || path.ends_with(".png");
 
-        // Je höher, desto besser. SVG nur als letzte Wahl.
+        // The higher, the better. SVG only as a last resort.
         let score = if rels.contains(&"apple-touch-icon")
             || rels.contains(&"apple-touch-icon-precomposed")
         {
@@ -113,7 +113,7 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
     }
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
 
-    // Nur die besten Kandidaten behalten (eine Seite könnte Tausende enthalten).
+    // Keep only the best candidates (a page could contain thousands).
     let mut icons: Vec<Url> = Vec::new();
     for (_, _, url) in candidates {
         if icons.len() >= MAX_ICON_CANDIDATES {
@@ -136,14 +136,14 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
     }
 }
 
-/// Position von `needle` (ASCII, ohne Groß-/Kleinschreibung) in `text`.
+/// Position of `needle` (ASCII, case-insensitive) in `text`.
 fn find_ascii_ci(text: &str, needle: &str) -> Option<usize> {
     text.as_bytes()
         .windows(needle.len())
         .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
-/// Entfernt Steuerzeichen, fasst Leerraum zusammen und kürzt.
+/// Removes control characters, collapses whitespace and truncates.
 pub fn clean_title(raw: &str) -> Option<String> {
     let cleaned: String = raw
         .split_whitespace()
@@ -156,15 +156,15 @@ pub fn clean_title(raw: &str) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-/// Höchste erlaubte Verschachtelungstiefe fremder HTML-Dokumente.
+/// Maximum allowed nesting depth of foreign HTML documents.
 pub const MAX_NESTING: usize = 512;
 
-/// Prüft grob und in linearer Zeit, ob ein Dokument tiefer verschachtelt ist
-/// als `limit`. Der HTML-Parser braucht für tief verschachtelte Elemente
-/// quadratische Zeit (und der Import rekursiert über den Baum), deshalb werden
-/// solche Dokumente vorher abgewiesen. Elemente, die sich selbst schließen
-/// oder vom Parser automatisch geschlossen werden (`<p>`, `<dt>`, `<li>` …),
-/// zählen nicht.
+/// Checks roughly and in linear time whether a document is nested deeper
+/// than `limit`. The HTML parser needs quadratic time for deeply nested
+/// elements (and the import recurses over the tree), so such documents are
+/// rejected beforehand. Elements that close themselves or are closed
+/// automatically by the parser (`<p>`, `<dt>`, `<li>` …) do not
+/// count.
 pub fn nesting_within(html: &str, limit: usize) -> bool {
     const IGNORED: &[&str] = &[
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
@@ -207,13 +207,13 @@ pub fn nesting_within(html: &str, limit: usize) -> bool {
         i = end + 1;
 
         if closing {
-            // Wie der Browser: bis zum passenden offenen Element schließen,
-            // sonst ignorieren.
+            // Like the browser: close up to the matching open element,
+            // otherwise ignore.
             if let Some(position) = stack.iter().rposition(|open| *open == name) {
                 stack.truncate(position);
             }
         } else if RAW_TEXT.contains(&name.as_str()) {
-            // Inhalt ist kein HTML (z. B. `a<b` in Skripten).
+            // Content is not HTML (e.g. `a<b` in scripts).
             let closing_tag = format!("</{name}");
             i = find(i, closing_tag.as_bytes()).unwrap_or(bytes.len());
         } else if bytes[end - 1] != b'/' && !IGNORED.contains(&name.as_str()) {
@@ -231,23 +231,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn liest_titel_bild_und_icons() {
+    fn reads_title_image_and_icons() {
         let html = r#"<!doctype html><html><head>
-            <title>  Seiten
-              Titel </title>
-            <meta property="og:image" content="/bilder/vorschau.jpg">
+            <title>  Page
+              Title </title>
+            <meta property="og:image" content="/images/preview.jpg">
             <link rel="icon" type="image/svg+xml" href="/icon.svg">
             <link rel="icon" href="/favicon-32.png" sizes="32x32">
             <link rel="icon" href="/favicon-16.png" sizes="16x16">
             <link rel="apple-touch-icon" href="https://cdn.example.com/apple.png">
             <link rel="stylesheet" href="/style.css">
             <link rel="icon" href="javascript:alert(1)">
-        </head><body>Inhalt</body></html>"#;
-        let meta = parse(html, &Url::parse("https://example.com/artikel/1").unwrap());
-        assert_eq!(meta.title.as_deref(), Some("Seiten Titel"));
+        </head><body>Content</body></html>"#;
+        let meta = parse(html, &Url::parse("https://example.com/article/1").unwrap());
+        assert_eq!(meta.title.as_deref(), Some("Page Title"));
         assert_eq!(
             meta.image.unwrap().as_str(),
-            "https://example.com/bilder/vorschau.jpg"
+            "https://example.com/images/preview.jpg"
         );
         let icons: Vec<&str> = meta.icons.iter().map(Url::as_str).collect();
         assert_eq!(
@@ -263,28 +263,28 @@ mod tests {
     }
 
     #[test]
-    fn og_title_und_twitter_bild() {
-        let html = r#"<head><title>Seite</title>
-            <meta property="og:title" content="Besserer Titel">
+    fn og_title_and_twitter_image() {
+        let html = r#"<head><title>Page</title>
+            <meta property="og:title" content="Better title">
             <meta name="twitter:image" content="https://example.com/t.png"></head>"#;
         let meta = parse(html, &Url::parse("https://example.com/").unwrap());
-        assert_eq!(meta.title.as_deref(), Some("Besserer Titel"));
+        assert_eq!(meta.title.as_deref(), Some("Better title"));
         assert_eq!(meta.image.unwrap().as_str(), "https://example.com/t.png");
         assert_eq!(meta.icons.len(), 1);
     }
 
     #[test]
-    fn verschachtelung() {
+    fn nesting() {
         assert!(nesting_within("<div><div><span>x</span></div></div>", 3));
         assert!(!nesting_within(&"<div>".repeat(600), 512));
-        // Automatisch geschlossene und leere Elemente zählen nicht
+        // Automatically closed and empty elements do not count
         assert!(nesting_within(
             &"<dt><p><li><br><img src=x>".repeat(5000),
             10
         ));
-        // Unpassende schließende Tags verringern die Tiefe nicht
+        // Mismatched closing tags do not reduce the depth
         assert!(!nesting_within(&"<div></span></p>".repeat(600), 512));
-        // Skripte und Kommentare werden übersprungen
+        // Scripts and comments are skipped
         assert!(nesting_within(
             &format!(
                 "<script>{}</script><!-- {} -->",
@@ -293,7 +293,7 @@ mod tests {
             ),
             10
         ));
-        // Lesezeichen-Export mit vielen Einträgen ist flach
+        // A bookmark export with many entries is flat
         let export = format!(
             "<DL><p>{}</DL>",
             "<DT><A HREF=\"https://a/\">a</A>
@@ -304,13 +304,13 @@ mod tests {
     }
 
     #[test]
-    fn tiefe_seite_wird_nicht_geparst() {
+    fn deep_page_is_not_parsed() {
         let html = format!("<title>T</title>{}", "<div>".repeat(200_000));
         let started = std::time::Instant::now();
         let meta = parse(&html, &Url::parse("https://example.com/").unwrap());
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
         assert_eq!(meta.title, None);
-        // Nur der Kopf wird gelesen
+        // Only the head is read
         let html = format!("<title>T</title><body>{}", "<div>".repeat(200_000));
         assert_eq!(
             parse(&html, &Url::parse("https://example.com/").unwrap())
@@ -321,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn leere_seite() {
+    fn empty_page() {
         let meta = parse("", &Url::parse("https://example.com/x").unwrap());
         assert_eq!(meta.title, None);
         assert_eq!(meta.image, None);

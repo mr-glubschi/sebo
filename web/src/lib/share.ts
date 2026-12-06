@@ -1,15 +1,15 @@
-// Android „Teilen“ (Web Share Target): Die App wird mit /share?url=…&text=…&title=… geöffnet.
-// Manche Apps schicken den Link in `text` oder `title` statt in `url`.
+// Android "Share" (Web Share Target): the app is opened with /share?url=…&text=…&title=….
+// Some apps send the link in `text` or `title` instead of `url`.
 
 import { findUrls } from "./links";
 
 export interface Shared {
-  /** Fehlt, wenn im geteilten Inhalt kein Link war. */
+  /** Missing if the shared content contained no link. */
   url?: string;
   title?: string;
 }
 
-/** Liest einen geteilten Link aus der Adresse und räumt die Adresse auf. */
+/** Reads a shared link from the address and cleans up the address. */
 export function readShare(): Shared | null {
   if (location.pathname !== "/share") return null;
   const params = new URLSearchParams(location.search);
@@ -19,7 +19,7 @@ export function readShare(): Shared | null {
   const url = fields.map((field) => findUrls(field)[0]).find(Boolean);
   if (!url) return {};
 
-  // Titel: das title-Feld, falls es nicht selbst einen Link enthält.
+  // Title: the title field, unless it contains a link itself.
   const title = fields[2] && findUrls(fields[2]).length === 0 ? fields[2].slice(0, 300) : undefined;
   return { url, title };
 }

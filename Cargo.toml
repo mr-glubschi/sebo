@@ -39,7 +39,7 @@ strip = true
 lto = "thin"
 codegen-units = 1
 
-# Passwort-Hashes sind im Debug-Build sonst sehr langsam (Tests, `cargo run`).
+# Otherwise password hashes are very slow in debug builds (tests, `cargo run`).
 [profile.dev.package.argon2]
 opt-level = 3
 

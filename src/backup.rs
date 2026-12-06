@@ -1,8 +1,8 @@
-//! Tägliche Sicherung der Datenbank nach `/data/backups/sebo-JJJJMMTT.db`.
+//! Daily database backup to `/data/backups/sebo-YYYYMMDD.db`.
 //!
-//! `VACUUM INTO` schreibt eine konsistente Kopie, auch während SEBO läuft.
-//! Die letzten `KEEP` Tagesstände bleiben erhalten. Bilder werden nicht
-//! gesichert (sie lassen sich jederzeit neu abrufen).
+//! `VACUUM INTO` writes a consistent copy, even while SEBO is running.
+//! The last `KEEP` daily copies are kept. Images are not backed up
+//! (they can be fetched again at any time).
 
 use std::{
     path::{Path, PathBuf},
@@ -14,7 +14,7 @@ use rusqlite::params;
 use crate::{db, state::AppState};
 
 const KEEP: usize = 7;
-/// Sicherungen vor Datenbank-Migrationen (`sebo-vor-migration-v<N>-<Zeit>.db`).
+/// Backups before database migrations (`sebo-before-migration-v<N>-<time>.db`).
 const KEEP_MIGRATION: usize = 3;
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 
@@ -23,16 +23,16 @@ pub fn spawn(state: AppState, data_dir: PathBuf) {
         let dir = data_dir.join("backups");
         loop {
             match run(&state, &dir).await {
-                Ok(Some(path)) => tracing::info!("Sicherung erstellt: {}", path.display()),
+                Ok(Some(path)) => tracing::info!("Backup created: {}", path.display()),
                 Ok(None) => {}
-                Err(error) => tracing::error!("Sicherung fehlgeschlagen: {error}"),
+                Err(error) => tracing::error!("Backup failed: {error}"),
             }
             tokio::time::sleep(CHECK_EVERY).await;
         }
     });
 }
 
-/// Erstellt die Sicherung für heute, falls es sie noch nicht gibt.
+/// Creates today's backup unless it already exists.
 async fn run(state: &AppState, dir: &Path) -> Result<Option<PathBuf>, String> {
     let name = format!(
         "sebo-{}.db",
@@ -44,9 +44,9 @@ async fn run(state: &AppState, dir: &Path) -> Result<Option<PathBuf>, String> {
     }
     tokio::fs::create_dir_all(dir)
         .await
-        .map_err(|error| format!("Ordner {} nicht anlegbar: {error}", dir.display()))?;
+        .map_err(|error| format!("Cannot create folder {}: {error}", dir.display()))?;
 
-    // Erst unter temporärem Namen, damit nie eine halbe Sicherung liegen bleibt.
+    // Write under a temporary name first so a half-written backup never remains.
     let temporary = dir.join(format!("{name}.tmp"));
     let _ = tokio::fs::remove_file(&temporary).await;
     let path = temporary.to_string_lossy().into_owned();
@@ -63,7 +63,7 @@ async fn run(state: &AppState, dir: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(target))
 }
 
-/// Löscht alte Tagesstände, behält die neuesten `KEEP`.
+/// Deletes old daily copies, keeps the newest `KEEP`.
 async fn rotate(dir: &Path) {
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
         return;
@@ -78,7 +78,7 @@ async fn rotate(dir: &Path) {
             migration.push((time, name));
         }
     }
-    // Datumsformat JJJJMMTT: alphabetisch = zeitlich
+    // Date format YYYYMMDD: alphabetical = chronological
     daily.sort();
     migration.sort();
     let migration: Vec<String> = migration.into_iter().map(|(_, name)| name).collect();
@@ -86,15 +86,15 @@ async fn rotate(dir: &Path) {
         let excess = list.len().saturating_sub(keep);
         for name in &list[..excess] {
             if let Err(error) = tokio::fs::remove_file(dir.join(name)).await {
-                tracing::warn!("Alte Sicherung {name} nicht löschbar: {error}");
+                tracing::warn!("Cannot delete old backup {name}: {error}");
             }
         }
     }
 }
 
-/// Zeitpunkt einer Sicherung vor einer Migration, aus dem Dateinamen.
+/// Time of a pre-migration backup, taken from the file name.
 fn migration_time(name: &str) -> Option<i64> {
-    name.strip_prefix("sebo-vor-migration-v")?
+    name.strip_prefix("sebo-before-migration-v")?
         .strip_suffix(".db")?
         .rsplit_once('-')?
         .1
@@ -102,7 +102,7 @@ fn migration_time(name: &str) -> Option<i64> {
         .ok()
 }
 
-/// `sebo-JJJJMMTT.db`, nicht die Sicherungen vor Migrationen.
+/// `sebo-YYYYMMDD.db`, not the pre-migration backups.
 fn is_daily(name: &str) -> bool {
     name.strip_prefix("sebo-")
         .and_then(|rest| rest.strip_suffix(".db"))
@@ -115,26 +115,26 @@ mod tests {
     use crate::api::tests::test_state;
 
     #[test]
-    fn erkennt_tagessicherungen() {
+    fn recognizes_daily_backups() {
         assert!(is_daily("sebo-20261125.db"));
-        assert!(!is_daily("sebo-vor-migration-v1-1700000000.db"));
+        assert!(!is_daily("sebo-before-migration-v1-1700000000.db"));
         assert!(!is_daily("sebo-20261125.db.tmp"));
         assert!(!is_daily("sebo-2026112.db"));
     }
 
     #[tokio::test]
-    async fn sichert_einmal_taeglich_und_rotiert() {
+    async fn backs_up_once_a_day_and_rotates() {
         let state = test_state().await;
         let dir = tempfile::tempdir().unwrap();
-        // Alte Stände und eine Migrationssicherung
+        // Old copies and a pre-migration backup
         tokio::fs::create_dir_all(dir.path()).await.unwrap();
         for day in 10..20 {
-            std::fs::write(dir.path().join(format!("sebo-202001{day}.db")), b"alt").unwrap();
+            std::fs::write(dir.path().join(format!("sebo-202001{day}.db")), b"old").unwrap();
         }
         for (version, time) in [(1, 1), (2, 5), (3, 30), (10, 20)] {
             std::fs::write(
                 dir.path()
-                    .join(format!("sebo-vor-migration-v{version}-{time}.db")),
+                    .join(format!("sebo-before-migration-v{version}-{time}.db")),
                 b"x",
             )
             .unwrap();
@@ -142,7 +142,7 @@ mod tests {
 
         let created = run(&state, dir.path()).await.unwrap().unwrap();
         assert!(created.exists());
-        // Gültige SQLite-Datei
+        // Valid SQLite file
         let copy = rusqlite::Connection::open(&created).unwrap();
         let tables: i64 = copy
             .query_row(
@@ -153,7 +153,7 @@ mod tests {
             .unwrap();
         assert_eq!(tables, 1);
 
-        // Zweiter Lauf am selben Tag: nichts
+        // Second run on the same day: nothing
         assert!(run(&state, dir.path()).await.unwrap().is_none());
 
         let mut names: Vec<String> = std::fs::read_dir(dir.path())
@@ -162,11 +162,11 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names.iter().filter(|n| is_daily(n)).count(), KEEP);
-        // Von den Migrationssicherungen bleiben die drei neuesten
-        assert!(!names.contains(&"sebo-vor-migration-v1-1.db".to_string()));
-        assert!(names.contains(&"sebo-vor-migration-v2-5.db".to_string()));
-        assert!(names.contains(&"sebo-vor-migration-v10-20.db".to_string()));
-        assert!(names.contains(&"sebo-vor-migration-v3-30.db".to_string()));
+        // Of the pre-migration backups the three newest remain
+        assert!(!names.contains(&"sebo-before-migration-v1-1.db".to_string()));
+        assert!(names.contains(&"sebo-before-migration-v2-5.db".to_string()));
+        assert!(names.contains(&"sebo-before-migration-v10-20.db".to_string()));
+        assert!(names.contains(&"sebo-before-migration-v3-30.db".to_string()));
         assert!(!names.contains(&"sebo-20200110.db".to_string()));
     }
 }

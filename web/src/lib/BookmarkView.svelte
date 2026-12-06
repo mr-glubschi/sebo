@@ -12,21 +12,21 @@
     view: ViewMode;
     /** Hervorgehobene Titelteile (Suchtreffer). */
     highlights?: Map<number, Part[]>;
-    /** Ordnername anzeigen (Übersicht und Suche). */
+    /** Show the folder name (overview and search). */
     folderName?: (bookmark: Bookmark) => string;
-    /** Ändert sich beim Wechsel von Ordner, Suche oder Sortierung: wieder oben anfangen. */
+    /** Changes when folder, search or sorting change: start at the top again. */
     resetKey: string;
-    /** Auswahlmodus: Klick wählt aus, statt den Link zu öffnen. */
+    /** Selection mode: a click selects instead of opening the link. */
     selecting: boolean;
     selected: ReadonlySet<number>;
     onselect: (bookmark: Bookmark, event: MouseEvent) => void;
-    /** Auswahl mit diesem Bookmark beginnen (Kreis beim Überfahren). */
+    /** Start a selection with this bookmark (circle on hover). */
     onstart: (bookmark: Bookmark) => void;
-    /** Kontextmenü: Rechtsklick oder ⋯-Knopf (dann mit `trigger`). */
+    /** Context menu: right-click or the ⋯ button (then with `trigger`). */
     onmenu: (bookmark: Bookmark, event: MouseEvent, trigger?: HTMLElement) => void;
-    /** Abschnitte nach Ordnern (gruppierte Ansicht); `bookmarks` ist danach geordnet. */
+    /** Sections by folder (grouped view); `bookmarks` is ordered accordingly. */
     groups?: BookmarkGroup[];
-    /** Abschnittsüberschrift angeklickt: Ordner öffnen (`null` = Unsortiert). */
+    /** Section heading clicked: open the folder (`null` = unsorted). */
     onopen?: (section: BookmarkGroup) => void;
   }
 
@@ -46,7 +46,7 @@
   }: Props = $props();
 
   function contextmenu(bookmark: Bookmark, event: MouseEvent) {
-    // Langes Drücken am Handy ist Ziehen (dort verhindert), nicht Menü.
+    // A long press on phones is dragging (prevented there), not the menu.
     if (event.defaultPrevented || drag.item) return;
     onmenu(bookmark, event);
   }
@@ -57,7 +57,7 @@
     onselect(bookmark, event);
   }
 
-  // Nur so viele Einträge ins DOM, wie gebraucht werden; beim Scrollen kommen weitere dazu.
+  // Only as many entries in the DOM as needed; more are added while scrolling.
   const PAGE = 150;
   let limit = $state(PAGE);
   let sentinel = $state<HTMLElement>();
@@ -68,8 +68,8 @@
     limit = PAGE;
   });
 
-  // Bei jeder Erhöhung neu beobachten: Ist die Markierung dann noch sichtbar,
-  // meldet der neue Observer das sofort und es wird weiter nachgeladen.
+  // Observe again after every increase: if the marker is still visible,
+  // the new observer reports it right away and more are loaded.
   $effect(() => {
     void limit;
     if (!sentinel) return;
@@ -94,7 +94,7 @@
     class:selected={isSelected}
     oncontextmenu={(event) => contextmenu(bookmark, event)}
   >
-    <!-- URL ist vom Server geprüft (nur http/https). -->
+    <!-- The URL was checked by the server (http/https only). -->
     <a
       href={bookmark.url}
       target="_blank"
@@ -119,7 +119,7 @@
         </span>
         <span class="host">
           {#if bookmark.favorite}
-            <span class="fav" title="Favorit"><Icon name="star" filled /></span>
+            <span class="fav" title="Favorite"><Icon name="star" filled /></span>
           {/if}
           {#if view === "cards" && bookmark.image && bookmark.icon}
             <img class="favicon" src={bookmark.icon} alt="" loading="lazy" decoding="async" />
@@ -129,12 +129,12 @@
             <span class="folder">· {folderName(bookmark)}</span>
           {/if}
           {#if bookmark.meta_status === "pending"}
-            <span class="pending">· lädt …</span>
+            <span class="pending">· loading …</span>
           {/if}
         </span>
       </span>
     </a>
-    <!-- Auswahlkreis: im Auswahlmodus immer, sonst mit Maus beim Überfahren (startet die Auswahl). -->
+    <!-- Selection circle: always in selection mode, otherwise on mouse hover (starts the selection). -->
     {#if selecting}
       <button
         type="button"
@@ -150,7 +150,7 @@
       <button
         type="button"
         class="check pick"
-        aria-label="„{bookmark.title}“ auswählen"
+        aria-label="Select “{bookmark.title}”"
         onclick={() => onstart(bookmark)}
       >
         <Icon name="check" />
@@ -160,7 +160,7 @@
       <button
         type="button"
         class="edit icon"
-        aria-label="Aktionen für „{bookmark.title}“"
+        aria-label="Actions for “{bookmark.title}”"
         aria-haspopup="menu"
         onclick={(event) => onmenu(bookmark, event, event.currentTarget)}
       >
@@ -186,7 +186,7 @@
               ? `/f/${group.folder.id}`
               : group.group
                 ? `/g/${group.group.id}`
-                : "/unsortiert"}
+                : "/unsorted"}
             data-drop={target}
             class:drop-over={drag.target === target}
             onclick={(event) => {
@@ -212,7 +212,7 @@
                 {#if group.group}
                   <span>{group.group.name}</span><span class="separator" aria-hidden="true">›</span>
                 {/if}
-                <span class="current">Unsortiert</span>
+                <span class="current">Unsorted</span>
               </span>
             {/if}
             <span class="group-count">{group.count}</span>
@@ -242,7 +242,7 @@
     margin-top: 1.5rem;
   }
 
-  /* Überschrift bleibt beim Scrollen unter der Werkzeugleiste stehen. */
+  /* The heading stays below the toolbar while scrolling. */
   .group-title {
     position: sticky;
     top: var(--toolbar-height, 0px);
@@ -312,7 +312,7 @@
   li {
     position: relative;
     min-width: 0;
-    /* Lange Druck-Geste fürs Ziehen statt Textauswahl und Link-Menü */
+    /* Long press gesture for dragging instead of text selection and link menu */
     -webkit-touch-callout: none;
     user-select: none;
   }
@@ -351,7 +351,7 @@
     border-color: var(--accent);
   }
 
-  /* Ohne Auswahl nur mit Maus beim Überfahren, bei Touch gar nicht (dort: ⋯ → Auswählen). */
+  /* Without a selection only on mouse hover, not at all with touch (there: ⋯ → Select). */
   .pick {
     display: none;
   }
@@ -370,7 +370,7 @@
     }
   }
 
-  /* Liste und Kompakt: Kreis liegt auf dem Symbol, das solange verschwindet. */
+  /* List and compact: the circle sits on the icon, which disappears meanwhile. */
   .list .check {
     top: 50%;
     left: 1.25rem;
@@ -477,7 +477,7 @@
     background: var(--surface);
   }
 
-  /* Mit Maus nur beim Überfahren zeigen, bei Touch immer. */
+  /* With a mouse show only on hover, always with touch. */
   @media (hover: hover) {
     li .edit {
       opacity: 0;
@@ -489,7 +489,7 @@
     }
   }
 
-  /* Karten */
+  /* Cards */
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
@@ -530,7 +530,7 @@
     box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow) 20%, transparent);
   }
 
-  /* Liste */
+  /* List */
   .list,
   .compact {
     background: var(--surface);
@@ -538,7 +538,7 @@
     border-radius: var(--radius);
   }
 
-  /* Lange, weit gescrollte Listen: Layout und Zeichnen nur für Sichtbares */
+  /* Long, far-scrolled lists: layout and painting only for what is visible */
   .list li,
   .compact li {
     content-visibility: auto;
@@ -580,7 +580,7 @@
     transform: translateY(-50%);
   }
 
-  /* Kompakt */
+  /* Compact */
   .compact a {
     align-items: center;
     gap: 0.6rem;

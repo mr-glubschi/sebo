@@ -4,13 +4,13 @@
 
   let { qr, label }: { qr: QrMatrix; label: string } = $props();
 
-  /** Ruhezone um den Code (4 Module nach Standard). */
+  /** Quiet zone around the code (4 modules per the standard). */
   const QUIET = 4;
   const path = $derived(qrPath(qr));
   const size = $derived(qr.size + 2 * QUIET);
 </script>
 
-<!-- Dunkel auf hell, unabhängig von der Darstellung: Scanner erwarten das. -->
+<!-- Dark on light, regardless of the theme: scanners expect that. -->
 <svg
   viewBox="{-QUIET} {-QUIET} {size} {size}"
   role="img"

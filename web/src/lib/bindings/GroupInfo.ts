@@ -2,6 +2,6 @@
 
 export type GroupInfo = { id: number, name: string, 
 /**
- * Benutzernamen der Mitglieder, alphabetisch.
+ * Usernames of the members, alphabetical.
  */
 members: Array<string>, created_at: number, };

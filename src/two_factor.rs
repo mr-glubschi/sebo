@@ -1,5 +1,5 @@
-//! Zwei-Faktor-Authentifizierung pro Benutzer: TOTP-Einrichtung, Prüfung,
-//! Wiederherstellungscodes.
+//! Two-factor authentication per user: TOTP setup, verification,
+//! recovery codes.
 
 use qrcode::{QrCode, render::unicode::Dense1x2};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -13,40 +13,40 @@ use crate::{
 };
 
 pub const RECOVERY_CODE_COUNT: usize = 10;
-/// Crockford-Base32: ohne I, L, O, U. 32 Zeichen = 5 Bit pro Zeichen,
-/// 12 Zeichen = 60 Bit pro Code.
+/// Crockford Base32: without I, L, O, U. 32 characters = 5 bits per character,
+/// 12 characters = 60 bits per code.
 const RECOVERY_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const RECOVERY_LENGTH: usize = 12;
 
-/// Fester Schlüssel für die Scheinprüfung bei unbekanntem Benutzer.
+/// Fixed key for the dummy check with an unknown user.
 const DUMMY_SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
 fn build_totp(secret_base32: &str, username: &str) -> Result<Totp, String> {
     let secret = Secret::try_from_base32(secret_base32)
-        .map_err(|_| "Gespeichertes 2FA-Geheimnis ist ungültig".to_string())?;
+        .map_err(|_| "Stored 2FA secret is invalid".to_string())?;
     Builder::new()
         .with_secret(secret)
         .with_issuer(Some("SEBO"))
         .with_account_name(username)
         .build()
-        .map_err(|error| format!("2FA konnte nicht erstellt werden: {error:?}"))
+        .map_err(|error| format!("Could not create 2FA: {error:?}"))
 }
 
-/// Neues, zufälliges Geheimnis (Base32).
+/// New random secret (Base32).
 pub fn new_secret() -> String {
     Secret::generate().to_base32()
 }
 
-/// `otpauth://`-Adresse für die Authenticator-App.
+/// `otpauth://` address for the authenticator app.
 pub fn setup_url(secret: &str, username: &str) -> Result<String, String> {
     build_totp(secret, username)?
         .to_url()
-        .map_err(|error| format!("otpauth-Adresse konnte nicht erstellt werden: {error:?}"))
+        .map_err(|error| format!("Could not create otpauth address: {error:?}"))
 }
 
-/// QR-Code als Raster für die Anzeige im Browser: `modules` enthält
-/// `size * size` Zeichen, `1` = dunkel. Das Frontend zeichnet daraus ein SVG,
-/// ohne fremdes HTML einzufügen.
+/// QR code as a grid for display in the browser: `modules` contains
+/// `size * size` characters, `1` = dark. The frontend draws an SVG from it
+/// without inserting foreign HTML.
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct QrMatrix {
@@ -56,7 +56,7 @@ pub struct QrMatrix {
 
 pub fn qr_matrix(url: &str) -> Result<QrMatrix, String> {
     let code = QrCode::new(url.as_bytes())
-        .map_err(|error| format!("QR-Code konnte nicht erzeugt werden: {error}"))?;
+        .map_err(|error| format!("Could not create QR code: {error}"))?;
     let size = u32::try_from(code.width()).unwrap_or(0);
     let modules = code
         .to_colors()
@@ -69,8 +69,8 @@ pub fn qr_matrix(url: &str) -> Result<QrMatrix, String> {
     Ok(QrMatrix { size, modules })
 }
 
-/// Gibt QR-Code und Adresse für die Einrichtung aus (direkt auf stdout,
-/// damit der QR-Code nicht durch das Log-Format zerstört wird).
+/// Prints the QR code and address for the setup (directly to stdout,
+/// so the log format does not break the QR code).
 pub fn print_setup(url: &str, username: &str) {
     let qr = QrCode::new(url.as_bytes())
         .map(|code| {
@@ -80,29 +80,29 @@ pub fn print_setup(url: &str, username: &str) {
                 .quiet_zone(true)
                 .build()
         })
-        .unwrap_or_else(|_| "(QR-Code konnte nicht erzeugt werden)".into());
+        .unwrap_or_else(|_| "(could not create QR code)".into());
 
     println!();
-    println!("============ SEBO: Zwei-Faktor-Einrichtung für {username} ============");
+    println!("============ SEBO: two-factor setup for {username} ============");
     println!();
-    println!("Diesen QR-Code mit einer Authenticator-App scannen:");
+    println!("Scan this QR code with an authenticator app:");
     println!();
     println!("{qr}");
     println!();
-    println!("Falls der QR-Code verzerrt ist, diese Adresse manuell eintragen:");
+    println!("If the QR code looks distorted, enter this address manually:");
     println!("{url}");
     println!();
-    println!("Danach in SEBO mit Benutzername, Passwort und Code aus der App anmelden.");
-    println!("Nach der Bestätigung wird dieser Code nie wieder angezeigt.");
-    println!("=====================================================================");
+    println!("Then sign in to SEBO with username, password and a code from the app.");
+    println!("After confirmation this code is never shown again.");
+    println!("===============================================================");
     println!();
 }
 
 pub enum CodeCheck {
-    /// Gültiger TOTP-Code bzw. gültiger Wiederherstellungscode.
+    /// Valid TOTP code or valid recovery code.
     Valid,
-    /// Einrichtung abgeschlossen; die Wiederherstellungscodes werden
-    /// genau einmal zurückgegeben.
+    /// Setup completed; the recovery codes are returned
+    /// exactly once.
     SetupCompleted {
         recovery_codes: Vec<String>,
     },
@@ -114,26 +114,26 @@ fn normalize_digits(input: &str) -> Option<String> {
     (code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit())).then_some(code)
 }
 
-/// Prüft einen Code gegen ein neues, noch nicht gespeichertes Geheimnis
-/// (Registrierung, TOTP-Wechsel). Gibt den verwendeten Schritt zurück.
+/// Checks a code against a new, not yet stored secret
+/// (registration, TOTP change). Returns the step used.
 pub fn check_new_secret(secret: &str, username: &str, input: &str, now: u64) -> Option<u64> {
     let code = normalize_digits(input)?;
     build_totp(secret, username).ok()?.check(&code, now)
 }
 
-/// Prüft einen eingegebenen Code eines Benutzers. Während der Einrichtung
-/// schliesst ein gültiger TOTP-Code sie ab. Danach werden TOTP-Codes (jeder
-/// nur einmal) und Wiederherstellungscodes angenommen.
+/// Checks a code entered by a user. During setup a valid TOTP code
+/// completes it. After that TOTP codes (each only once) and recovery
+/// codes are accepted.
 ///
-/// Muss innerhalb einer Transaktion aufgerufen werden, die der Aufrufer
-/// nur bei Erfolg bestätigt (zusammen mit dem Anlegen der Sitzung).
+/// Must be called inside a transaction that the caller only commits
+/// on success (together with creating the session).
 pub fn check_code(
     tx: &Connection,
     user_id: i64,
     input: &str,
     now: u64,
 ) -> Result<CodeCheck, String> {
-    let db_error = |error: rusqlite::Error| format!("Datenbankfehler: {error}");
+    let db_error = |error: rusqlite::Error| format!("Database error: {error}");
 
     let row: Option<(String, String, bool, Option<i64>)> = tx
         .query_row(
@@ -153,7 +153,7 @@ pub fn check_code(
             return Ok(CodeCheck::Invalid);
         };
         if last_step.is_some_and(|last| i64::try_from(step).is_ok_and(|step| step <= last)) {
-            // Code wurde schon einmal verwendet (oder ein älterer).
+            // The code was already used (or an older one).
             return Ok(CodeCheck::Invalid);
         }
         tx.execute(
@@ -176,7 +176,7 @@ pub fn check_code(
         return Ok(result);
     }
 
-    // Wiederherstellungscodes gibt es erst nach der Einrichtung.
+    // Recovery codes only exist after the setup.
     if !confirmed {
         return Ok(CodeCheck::Invalid);
     }
@@ -190,9 +190,9 @@ pub fn check_code(
     }
 }
 
-/// Ungefähr gleich teure Arbeit wie `check_code`, ohne etwas zu ändern.
-/// Wird bei falschem Passwort oder unbekanntem Benutzer ausgeführt, damit
-/// die Antwortzeit nichts verrät.
+/// Roughly as expensive as `check_code`, without changing anything.
+/// Runs for a wrong password or an unknown user so the response time
+/// reveals nothing.
 pub fn dummy_check(conn: &Connection, user_id: Option<i64>, input: &str, now: u64) {
     let _ = conn
         .query_row(
@@ -207,7 +207,7 @@ pub fn dummy_check(conn: &Connection, user_id: Option<i64>, input: &str, now: u6
 }
 
 fn normalize_recovery_code(input: &str) -> Option<String> {
-    // Verwechselbare Zeichen wie bei Crockford-Base32 korrigieren.
+    // Correct confusable characters as in Crockford Base32.
     let normalized: String = input
         .chars()
         .filter(|c| *c != '-' && !c.is_whitespace())
@@ -228,7 +228,7 @@ fn consume_recovery_code(
     normalized: &str,
 ) -> rusqlite::Result<bool> {
     let wanted = sha256_hex(normalized.as_bytes());
-    // Alle Hashes des Benutzers laden und in konstanter Zeit vergleichen.
+    // Load all hashes of the user and compare in constant time.
     let mut stmt = conn.prepare("SELECT code_hash FROM recovery_codes WHERE user_id = ?1")?;
     let hashes: Vec<String> = stmt
         .query_map(params![user_id], |row| row.get(0))?
@@ -248,8 +248,8 @@ fn consume_recovery_code(
     }
 }
 
-/// Ersetzt die Wiederherstellungscodes eines Benutzers und gibt die neuen
-/// (lesbar formatiert) genau einmal zurück.
+/// Replaces the recovery codes of a user and returns the new ones
+/// (formatted for reading) exactly once.
 pub fn replace_recovery_codes(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<String>> {
     conn.execute(
         "DELETE FROM recovery_codes WHERE user_id = ?1",
@@ -258,7 +258,7 @@ pub fn replace_recovery_codes(conn: &Connection, user_id: i64) -> rusqlite::Resu
     let mut codes = Vec::with_capacity(RECOVERY_CODE_COUNT);
     for _ in 0..RECOVERY_CODE_COUNT {
         let bytes = random_bytes::<RECOVERY_LENGTH>();
-        // 256 ist durch 32 teilbar, daher gleichverteilt.
+        // 256 is divisible by 32, so uniformly distributed.
         let raw: String = bytes
             .iter()
             .map(|b| RECOVERY_ALPHABET[(b & 31) as usize] as char)
@@ -272,11 +272,11 @@ pub fn replace_recovery_codes(conn: &Connection, user_id: i64) -> rusqlite::Resu
     Ok(codes)
 }
 
-/// Setzt die 2FA eines Benutzers zurück: neues, unbestätigtes Geheimnis,
-/// keine Wiederherstellungscodes, alle seine Sitzungen abgemeldet.
-/// Gibt die neue `otpauth://`-Adresse zurück.
+/// Resets the 2FA of a user: new unconfirmed secret, no recovery codes,
+/// all their sessions signed out.
+/// Returns the new `otpauth://` address.
 pub fn reset(conn: &mut Connection, user_id: i64) -> Result<String, String> {
-    let db_error = |error: rusqlite::Error| format!("Datenbankfehler: {error}");
+    let db_error = |error: rusqlite::Error| format!("Database error: {error}");
     let tx = conn.transaction().map_err(db_error)?;
     let username: String = tx
         .query_row(
@@ -303,12 +303,12 @@ pub fn reset(conn: &mut Connection, user_id: i64) -> Result<String, String> {
     Ok(url)
 }
 
-/// Aktuelle Zeit für die TOTP-Prüfung.
+/// Current time for the TOTP check.
 pub fn now() -> u64 {
     now_secs().max(0) as u64
 }
 
-/// Aktueller Code eines Benutzers (nur für Tests).
+/// Current code of a user (tests only).
 #[cfg(test)]
 pub fn current_code(conn: &Connection, user_id: i64, time: u64) -> String {
     let (username, secret): (String, String) = conn
@@ -334,7 +334,7 @@ mod tests {
     use super::*;
     use crate::db::open_test;
 
-    /// Prüfung in eigener Transaktion, wie im Login.
+    /// Check in its own transaction, as in the login.
     fn check(conn: &mut Connection, user: i64, code: &str, time: u64) -> CodeCheck {
         let tx = conn.transaction().unwrap();
         let result = check_code(&tx, user, code, time).unwrap();
@@ -351,18 +351,18 @@ mod tests {
     }
 
     #[test]
-    fn einrichtung_replay_und_wiederherstellung() {
+    fn setup_replay_and_recovery() {
         let mut conn = open_test();
         let user = crate::users::tests::add(&conn, "anna");
         let t = 2_000_000_000;
 
-        // Falscher Code schliesst die Einrichtung nicht ab.
+        // A wrong code does not complete the setup.
         let wrong = other_code(&conn, user, t);
         assert!(matches!(
             check(&mut conn, user, wrong, t),
             CodeCheck::Invalid
         ));
-        // Wiederherstellungscodes gibt es vor der Einrichtung nicht.
+        // Recovery codes do not exist before the setup.
         assert!(matches!(
             check(&mut conn, user, "AAAA-AAAA-AAAA", t),
             CodeCheck::Invalid
@@ -370,23 +370,23 @@ mod tests {
 
         let code = current_code(&conn, user, t);
         let CodeCheck::SetupCompleted { recovery_codes } = check(&mut conn, user, &code, t) else {
-            panic!("Einrichtung sollte abgeschlossen werden");
+            panic!("setup should be completed");
         };
         assert_eq!(recovery_codes.len(), RECOVERY_CODE_COUNT);
 
-        // Derselbe Code darf nicht zweimal funktionieren.
+        // The same code must not work twice.
         assert!(matches!(
             check(&mut conn, user, &code, t),
             CodeCheck::Invalid
         ));
-        // Der nächste Code schon.
+        // The next code does.
         let next = current_code(&conn, user, t + 30);
         assert!(matches!(
             check(&mut conn, user, &next, t + 30),
             CodeCheck::Valid
         ));
 
-        // Wiederherstellungscode: klein geschrieben und ohne Striche erlaubt, aber nur einmal.
+        // Recovery code: lowercase and without dashes allowed, but only once.
         let recovery = recovery_codes[0].replace('-', "").to_lowercase();
         assert!(matches!(
             check(&mut conn, user, &recovery, t),
@@ -403,19 +403,19 @@ mod tests {
     }
 
     #[test]
-    fn codes_gelten_nur_fuer_den_eigenen_benutzer() {
+    fn codes_only_work_for_their_own_user() {
         let mut conn = open_test();
         let anna = crate::users::tests::add(&conn, "anna");
         let ben = crate::users::tests::add(&conn, "ben");
         let t = 2_000_000_000;
         let code = current_code(&conn, anna, t);
         let CodeCheck::SetupCompleted { recovery_codes } = check(&mut conn, anna, &code, t) else {
-            panic!("Einrichtung");
+            panic!("setup");
         };
         let ben_code = current_code(&conn, ben, t + 30);
         check(&mut conn, ben, &ben_code, t + 30);
 
-        // Annas TOTP-Code und Wiederherstellungscode gelten nicht für Ben.
+        // Anna's TOTP code and recovery code do not work for Ben.
         let anna_next = current_code(&conn, anna, t + 60);
         if anna_next != current_code(&conn, ben, t + 60) {
             assert!(matches!(
@@ -427,7 +427,7 @@ mod tests {
             check(&mut conn, ben, &recovery_codes[0], t),
             CodeCheck::Invalid
         ));
-        // Und bleibt für Anna gültig.
+        // And stays valid for Anna.
         assert!(matches!(
             check(&mut conn, anna, &recovery_codes[0], t),
             CodeCheck::Valid
@@ -435,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn zuruecksetzen() {
+    fn reset_two_factor() {
         let mut conn = open_test();
         let user = crate::users::tests::add(&conn, "anna");
         let other = crate::users::tests::add(&conn, "ben");
@@ -474,7 +474,7 @@ mod tests {
             ),
             0
         );
-        // Andere Benutzer bleiben angemeldet.
+        // Other users stay signed in.
         assert_eq!(
             count("SELECT COUNT(*) FROM sessions WHERE user_id = ?1", other),
             1
@@ -482,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn neues_geheimnis_pruefen_und_qr() {
+    fn check_new_secret_and_qr() {
         let secret = new_secret();
         let t = 2_000_000_000;
         let code = code_for(&secret, "anna", t);

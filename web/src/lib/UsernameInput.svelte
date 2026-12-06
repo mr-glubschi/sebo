@@ -8,13 +8,13 @@
     autofocus?: boolean;
   }
 
-  let { value = $bindable(), label = "Benutzername", autocomplete = "username", autofocus = false }: Props =
+  let { value = $bindable(), label = "Username", autocomplete = "username", autofocus = false }: Props =
     $props();
 </script>
 
 <label>
   {label}
-  <!-- Benutzernamen sind immer klein: Grossbuchstaben werden beim Tippen umgewandelt. -->
+  <!-- Usernames are always lowercase: uppercase letters are converted while typing. -->
   <!-- svelte-ignore a11y_autofocus -->
   <input
     type="text"
@@ -30,7 +30,7 @@
     minlength="3"
     maxlength="32"
     pattern="[a-z0-9._\-]+"
-    title="3–32 Zeichen: Kleinbuchstaben a–z, Ziffern sowie . _ -"
+    title="3–32 characters: lowercase letters a–z, digits and . _ -"
     required
   />
 </label>

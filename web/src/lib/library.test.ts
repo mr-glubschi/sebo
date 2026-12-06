@@ -1,4 +1,4 @@
-// Tests für die Bibliotheks-Logik im Browser: `npm test` (Node führt TypeScript direkt aus).
+// Tests for the library logic in the browser: `npm test` (Node runs TypeScript directly).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -62,35 +62,35 @@ function group(id: number, name: string, members = ["anna"]): GroupInfo {
   return { id, name, members, created_at: 0 };
 }
 
-// Eigene: Arbeit (1) > Projekte (2). Gruppe Familie (7): Ferien (3) > Italien (4).
-// Gruppe Abc (8) ohne Ordner. Ordner 5 zeigt auf einen unbekannten Elternordner der Gruppe 7.
+// Own: Work (1) > Projects (2). Group Family (7): Holidays (3) > Italy (4).
+// Group Abc (8) without folders. Folder 5 points to an unknown parent folder of group 7.
 const folders = [
-  folder(1, "Arbeit", null),
-  folder(2, "Projekte", 1),
-  folder(3, "Ferien", null, 7),
-  folder(4, "Italien", 3, 7),
-  folder(5, "Verwaist", 999, 7),
+  folder(1, "Work", null),
+  folder(2, "Projects", 1),
+  folder(3, "Holidays", null, 7),
+  folder(4, "Italy", 3, 7),
+  folder(5, "Orphan", 999, 7),
 ];
-const groups = [group(7, "Familie", ["anna", "ben"]), group(8, "Abc")];
+const groups = [group(7, "Family", ["anna", "ben"]), group(8, "Abc")];
 const tree = buildTree(folders, groups);
 
-test("Routen für Gruppen", () => {
+test("routes for groups", () => {
   assert.deepEqual(parseRoute("/g/7"), { kind: "group", id: 7 });
   assert.equal(routePath({ kind: "group", id: 7 }), "/g/7");
   assert.deepEqual(parseRoute("/f/3"), { kind: "folder", id: 3 });
-  assert.deepEqual(parseRoute("/unsortiert"), { kind: "unsorted" });
-  // Unsinn führt zur Startseite.
+  assert.deepEqual(parseRoute("/unsorted"), { kind: "unsorted" });
+  // Nonsense leads to the start page.
   for (const path of ["/g/", "/g/abc", "/g/-1", "/g/1/2", "/g/1234567890123456"]) {
     assert.deepEqual(parseRoute(path), { kind: "favorites" }, path);
   }
 });
 
-test("Baum trennt eigene Ordner und Gruppen", () => {
+test("tree separates own folders and groups", () => {
   assert.deepEqual(
     tree.children.get(null)?.map((f) => f.id),
     [1],
   );
-  // Oberste Ebene der Gruppe (auch der Ordner mit unbekanntem Elternordner).
+  // Top level of the group (also the folder with an unknown parent folder).
   assert.deepEqual(
     tree.children.get(rootKey(7))?.map((f) => f.id),
     [3, 5],
@@ -99,25 +99,25 @@ test("Baum trennt eigene Ordner und Gruppen", () => {
     tree.children.get(3)?.map((f) => f.id),
     [4],
   );
-  // Gruppen nach Namen.
+  // Groups by name.
   assert.deepEqual(
     tree.groups.map((g) => g.name),
-    ["Abc", "Familie"],
+    ["Abc", "Family"],
   );
-  assert.equal(tree.groupById.get(7)?.name, "Familie");
-  // Ohne Gruppen wie bisher.
+  assert.equal(tree.groupById.get(7)?.name, "Family");
+  // Without groups as before.
   assert.equal(buildTree([folder(1, "A", null)]).groups.length, 0);
 });
 
-test("Orte", () => {
+test("places", () => {
   assert.deepEqual(folderPlace(tree, 4), { folder_id: 4, group_id: 7 });
   assert.deepEqual(parentPlace(tree, folders[3]!), { folder_id: 3, group_id: 7 });
-  // Unbekannter Elternordner = oberste Ebene des Bereichs.
+  // Unknown parent folder = top level of the space.
   assert.deepEqual(parentPlace(tree, folders[4]!), { folder_id: null, group_id: 7 });
   assert.deepEqual(parentPlace(tree, folders[0]!), PERSONAL);
   assert.deepEqual(bookmarkPlace(bookmark(1, null, 7)), spacePlace(7));
 
-  // Unsortiert des eigenen Bereichs ist nicht Unsortiert der Gruppe.
+  // Unsorted of the own space is not unsorted of the group.
   assert.equal(samePlace(PERSONAL, spacePlace(7)), false);
   assert.equal(samePlace(spacePlace(7), spacePlace(7)), true);
   assert.equal(samePlace(folderPlace(tree, 3), spacePlace(7)), false);
@@ -127,37 +127,37 @@ test("Orte", () => {
     assert.deepEqual(placeFromKey(tree, placeKey(place)), place);
   }
   assert.equal(placeKey(spacePlace(7)), "g:7");
-  // Unsinn wird zum eigenen Unsortiert.
+  // Nonsense becomes the own unsorted.
   assert.deepEqual(placeFromKey(tree, "g:x"), PERSONAL);
   assert.deepEqual(placeFromKey(tree, "abc"), PERSONAL);
 
-  assert.equal(placeName(tree, PERSONAL, "Unsortiert"), "Unsortiert");
-  assert.equal(placeName(tree, spacePlace(7), "Unsortiert"), "Familie: Unsortiert");
-  assert.equal(placeName(tree, folderPlace(tree, 4), "Unsortiert"), "Italien");
+  assert.equal(placeName(tree, PERSONAL, "Unsorted"), "Unsorted");
+  assert.equal(placeName(tree, spacePlace(7), "Unsorted"), "Family: Unsorted");
+  assert.equal(placeName(tree, folderPlace(tree, 4), "Unsorted"), "Italy");
 });
 
-test("Auswahlliste enthält eigene Ordner und Gruppen", () => {
-  const options = folderOptions(tree, "Unsortiert");
+test("selection list contains own folders and groups", () => {
+  const options = folderOptions(tree, "Unsorted");
   assert.deepEqual(
     options.map((o) => [o.key, o.name, o.depth]),
     [
-      ["", "Unsortiert", 0],
-      ["1", "Arbeit", 0],
-      ["2", "Projekte", 1],
-      ["g:8", "Abc: Unsortiert", 0],
-      ["g:7", "Familie: Unsortiert", 0],
-      ["3", "Ferien", 1],
-      ["4", "Italien", 2],
-      ["5", "Verwaist", 1],
+      ["", "Unsorted", 0],
+      ["1", "Work", 0],
+      ["2", "Projects", 1],
+      ["g:8", "Abc: Unsorted", 0],
+      ["g:7", "Family: Unsorted", 0],
+      ["3", "Holidays", 1],
+      ["4", "Italy", 2],
+      ["5", "Orphan", 1],
     ],
   );
-  // Ausgeschlossene Ordner samt Unterordnern fehlen.
+  // Excluded folders and their subfolders are missing.
   const keys = folderOptions(tree, "x", new Set([3, 4])).map((o) => o.key);
   assert.ok(!keys.includes("3") && !keys.includes("4"));
   assert.ok(keys.includes("g:7"));
 });
 
-test("Gruppierte Ansicht: eigene Ordner, eigenes Unsortiert, dann Gruppen", () => {
+test("grouped view: own folders, own unsorted, then groups", () => {
   const list = [
     bookmark(10, null, 7),
     bookmark(11, 4, 7),
@@ -184,19 +184,19 @@ test("Gruppierte Ansicht: eigene Ordner, eigenes Unsortiert, dann Gruppen", () =
       [null, 7, 1],
     ],
   );
-  // Zwei Unsortiert-Abschnitte verschiedener Bereiche werden nicht zusammengelegt.
+  // Two unsorted sections of different spaces are not merged.
   const both = groupByFolder([bookmark(1, null), bookmark(2, null, 7)], tree, null).groups;
   assert.equal(both.length, 2);
 
-  // Innerhalb eines Gruppenordners beginnen die Pfade dort.
+  // Inside a group folder the paths begin there.
   const inside = groupByFolder([bookmark(1, 4, 7), bookmark(2, 3, 7)], tree, 3).groups;
   assert.deepEqual(
     inside.map((s) => s.path.map((f) => f.name)),
-    [["Ferien"], ["Ferien", "Italien"]],
+    [["Holidays"], ["Holidays", "Italy"]],
   );
 });
 
-test("Zähler je Ordner und Bereich", () => {
+test("counts per folder and space", () => {
   const counts = countBookmarks([
     bookmark(1, null),
     bookmark(2, null),
@@ -210,7 +210,7 @@ test("Zähler je Ordner und Bereich", () => {
   assert.equal(counts.folders.get(3), 2);
 });
 
-test("Ablageziele", () => {
+test("drop targets", () => {
   assert.deepEqual(parseTarget("g:7"), { group: 7 });
   assert.equal(parseTarget("none"), "unsorted");
   assert.equal(parseTarget("root"), "root");
@@ -222,7 +222,7 @@ test("Ablageziele", () => {
   }
 });
 
-test("Benutzernamen werden beim Tippen klein", () => {
+test("usernames become lowercase while typing", () => {
   assert.equal(usernameInput("Yannick"), "yannick");
   assert.equal(usernameInput(" Anna Maria "), "annamaria");
   assert.equal(validUsername("yannick"), true);
@@ -232,13 +232,13 @@ test("Benutzernamen werden beim Tippen klein", () => {
   }
 });
 
-test("QR-Code als SVG-Pfad", () => {
-  // 3×3: obere Zeile dunkel, Mitte nur rechts, unten links und rechts.
+test("QR code as SVG path", () => {
+  // 3×3: top row dark, middle only right, bottom left and right.
   const path = qrPath({ size: 3, modules: "111001101" });
   assert.equal(path, "M0 0h3v1h-3zM2 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1z");
-  // Nur Zahlen und Pfadbefehle, nie fremder Text.
+  // Only numbers and path commands, never foreign text.
   assert.match(path, /^[Mhvz0-9 -]*$/);
-  // Falsche Länge oder Grösse: leer statt kaputt.
+  // Wrong length or size: empty instead of broken.
   assert.equal(qrPath({ size: 3, modules: "1" }), "");
   assert.equal(qrPath({ size: 0, modules: "" }), "");
   assert.equal(qrPath({ size: -1, modules: "1" }), "");

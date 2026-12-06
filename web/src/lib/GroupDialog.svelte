@@ -10,23 +10,23 @@
   interface Props {
     mode: Mode;
     onclose: () => void;
-    /** Nach einer Änderung; bei „create“ mit der neuen Gruppe. */
+    /** After a change; for "create" with the new group. */
     onchanged: (group?: GroupInfo) => void;
   }
 
   let { mode, onclose, onchanged }: Props = $props();
 
-  // Startwert einmalig aus den Props übernehmen.
+  // Take the initial value from the props once.
   let value = $state((() => (mode.kind === "rename" ? mode.group.name : ""))());
   let busy = $state(false);
   let error = $state("");
 
   const title = $derived(
     mode.kind === "create"
-      ? "Neue Gruppe"
+      ? "New group"
       : mode.kind === "rename"
-        ? "Gruppe umbenennen"
-        : `In „${mode.group.name}“ einladen`,
+        ? "Rename group"
+        : `Invite to “${mode.group.name}”`,
   );
 
   async function submit(event: SubmitEvent) {
@@ -37,15 +37,15 @@
     try {
       if (mode.kind === "create") {
         const group = await api.createGroup(value.trim());
-        toasts.show(`Gruppe „${group.name}“ erstellt`);
+        toasts.show(`Group “${group.name}” created`);
         onchanged(group);
       } else if (mode.kind === "rename") {
         await api.renameGroup(mode.group.id, value.trim());
         onchanged();
       } else {
         await api.invite(mode.group.id, value);
-        // Bewusst ohne Rückmeldung, ob es den Namen gibt.
-        toasts.show(`Einladung an „${value}“ verschickt, falls es dieses Konto gibt.`);
+        // Deliberately without feedback on whether the name exists.
+        toasts.show(`Invitation sent to “${value}” if this account exists.`);
         onchanged();
       }
       onclose();
@@ -62,10 +62,10 @@
   <form onsubmit={submit}>
     {#if mode.kind === "invite"}
       <UsernameInput bind:value autocomplete="off" autofocus />
-      <p class="hint">Mitglieder: {mode.group.members.join(", ")}</p>
+      <p class="hint">Members: {mode.group.members.join(", ")}</p>
       <p class="hint">
-        Alle Mitglieder sind gleichberechtigt: Wer annimmt, kann alles in der Gruppe ändern, löschen
-        und weitere Leute einladen. Ob die Einladung angenommen wird, siehst du an der Mitgliederliste.
+        All members have equal rights: whoever accepts can change and delete everything in the group
+        and invite more people. You can see in the member list whether the invitation was accepted.
       </p>
     {:else}
       <label>
@@ -75,8 +75,8 @@
       </label>
       {#if mode.kind === "create"}
         <p class="hint">
-          Eine Gruppe ist ein gemeinsamer Bereich mit eigenen Ordnern und Links. Danach kannst du
-          andere über ihren Benutzernamen einladen.
+          A group is a shared space with its own folders and links. Afterwards you can invite
+          others by their username.
         </p>
       {/if}
     {/if}
@@ -85,9 +85,9 @@
     {/if}
     <div class="actions">
       <button type="submit" disabled={busy}>
-        {mode.kind === "create" ? "Erstellen" : mode.kind === "rename" ? "Umbenennen" : "Einladen"}
+        {mode.kind === "create" ? "Create" : mode.kind === "rename" ? "Rename" : "Invite"}
       </button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </form>
 </Modal>

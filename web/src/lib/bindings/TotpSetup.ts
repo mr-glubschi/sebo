@@ -2,10 +2,10 @@
 import type { QrMatrix } from "./QrMatrix";
 
 /**
- * Neues Geheimnis für die Authenticator-App, wie es der Browser anzeigt.
+ * New secret for the authenticator app, as shown in the browser.
  */
 export type TotpSetup = { 
 /**
- * Geheimnis zum Abtippen, falls der QR-Code nicht gescannt werden kann.
+ * Secret for typing in if the QR code cannot be scanned.
  */
 secret: string, otpauth_url: string, qr: QrMatrix, };

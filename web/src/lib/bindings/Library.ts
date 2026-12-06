@@ -5,14 +5,14 @@ import type { GroupInfo } from "./GroupInfo";
 import type { Invite } from "./Invite";
 
 /**
- * Alles, was der Browser zum Anzeigen und Durchsuchen braucht.
+ * Everything the browser needs for display and search.
  */
 export type Library = { folders: Array<Folder>, bookmarks: Array<Bookmark>, 
 /**
- * Gruppen, in denen der Benutzer Mitglied ist.
+ * Groups the user is a member of.
  */
 groups: Array<GroupInfo>, 
 /**
- * Offene Einladungen an den Benutzer.
+ * Open invitations to the user.
  */
 invites: Array<Invite>, };

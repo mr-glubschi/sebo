@@ -1,10 +1,10 @@
-//! Ordner und Bookmarks: Datenmodell, Prüfung der Eingaben, Datenbankzugriff.
+//! Folders and bookmarks: data model, input validation, database access.
 //!
-//! Jeder Ordner und jedes Bookmark gehört genau einem Bereich: einem Benutzer
-//! (`user_id`) oder einer Gruppe (`group_id`). Alle öffentlichen Funktionen
-//! bekommen den handelnden Benutzer und prüfen über `folder_space` bzw.
-//! `bookmark_space`, ob er Zugriff hat. Fremde Einträge gelten als „nicht
-//! gefunden“, damit niemand erfährt, ob es sie gibt.
+//! Every folder and every bookmark belongs to exactly one space: a user
+//! (`user_id`) or a group (`group_id`). All public functions receive the
+//! acting user and check via `folder_space` or `bookmark_space` whether
+//! they have access. Foreign entries count as "not found" so nobody learns
+//! whether they exist.
 
 use std::path::{Path, PathBuf};
 
@@ -28,15 +28,15 @@ pub struct Folder {
     pub id: i64,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub parent_id: Option<i64>,
-    /// Gruppe, zu der der Ordner gehört; `None` = eigener Ordner.
+    /// Group the folder belongs to; `None` = own folder.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub group_id: Option<i64>,
     pub name: String,
-    /// Symbol aus der festen Auswahl im Frontend, `None` = Standard-Ordner.
+    /// Icon from the fixed selection in the frontend, `None` = default folder.
     pub icon: Option<String>,
-    /// Farbe des Symbols aus der festen Palette im Frontend, `None` = Akzentfarbe.
+    /// Color of the icon from the fixed palette in the frontend, `None` = accent color.
     pub color: Option<String>,
-    /// Reihenfolge innerhalb der Ebene; bei gleichem Wert nach Namen.
+    /// Order within the level; for equal values by name.
     #[cfg_attr(test, ts(type = "number"))]
     pub position: i64,
     #[cfg_attr(test, ts(type = "number"))]
@@ -80,17 +80,17 @@ pub struct Bookmark {
     pub id: i64,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub folder_id: Option<i64>,
-    /// Gruppe, zu der das Bookmark gehört; `None` = eigenes Bookmark.
+    /// Group the bookmark belongs to; `None` = own bookmark.
     #[cfg_attr(test, ts(type = "number | null"))]
     pub group_id: Option<i64>,
     pub url: String,
     pub title: String,
-    /// Adresse des Vorschaubilds (vom eigenen Server), falls vorhanden.
+    /// Address of the preview image (on our own server), if any.
     pub image: Option<String>,
-    /// Adresse des Favicons (vom eigenen Server), falls vorhanden.
+    /// Address of the favicon (on our own server), if any.
     pub icon: Option<String>,
     pub meta_status: MetaStatus,
-    /// Favorit des angemeldeten Benutzers (jeder hat eigene Favoriten).
+    /// Favorite of the signed-in user (everyone has their own favorites).
     pub favorite: bool,
     #[cfg_attr(test, ts(type = "number"))]
     pub created_at: i64,
@@ -98,15 +98,15 @@ pub struct Bookmark {
     pub updated_at: i64,
 }
 
-/// Alles, was der Browser zum Anzeigen und Durchsuchen braucht.
+/// Everything the browser needs for display and search.
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct Library {
     pub folders: Vec<Folder>,
     pub bookmarks: Vec<Bookmark>,
-    /// Gruppen, in denen der Benutzer Mitglied ist.
+    /// Groups the user is a member of.
     pub groups: Vec<GroupInfo>,
-    /// Offene Einladungen an den Benutzer.
+    /// Open invitations to the user.
     pub invites: Vec<Invite>,
 }
 
@@ -120,7 +120,7 @@ pub enum LibraryError {
 impl std::fmt::Display for LibraryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotFound => write!(f, "nicht gefunden"),
+            Self::NotFound => write!(f, "not found"),
             Self::Invalid(message) | Self::Db(message) => write!(f, "{message}"),
         }
     }
@@ -139,9 +139,9 @@ pub(crate) fn invalid(message: &str) -> LibraryError {
 }
 
 // ---------------------------------------------------------------------------
-// Bereiche und Zugriff
+// Spaces and access
 
-/// Wem ein Ordner oder Bookmark gehört.
+/// Who owns a folder or bookmark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Space {
     User(i64),
@@ -157,7 +157,7 @@ impl Space {
         }
     }
 
-    /// Werte für die Spalten `user_id` und `group_id`.
+    /// Values for the columns `user_id` and `group_id`.
     fn columns(self) -> (Option<i64>, Option<i64>) {
         match self {
             Self::User(user) => (Some(user), None),
@@ -170,7 +170,7 @@ impl Space {
     }
 }
 
-/// Darf `user` auf den Bereich zugreifen?
+/// May `user` access the space?
 fn can_access(conn: &Connection, user: i64, space: Space) -> Result<bool> {
     match space {
         Space::User(owner) => Ok(owner == user),
@@ -178,12 +178,12 @@ fn can_access(conn: &Connection, user: i64, space: Space) -> Result<bool> {
     }
 }
 
-/// Bereich eines Ordners, falls `user` Zugriff hat; sonst `NotFound`.
+/// Space of a folder if `user` has access; otherwise `NotFound`.
 pub fn folder_space(conn: &Connection, user: i64, id: i64) -> Result<Space> {
     owned_space(conn, user, "folders", id)
 }
 
-/// Bereich eines Bookmarks, falls `user` Zugriff hat; sonst `NotFound`.
+/// Space of a bookmark if `user` has access; otherwise `NotFound`.
 pub fn bookmark_space(conn: &Connection, user: i64, id: i64) -> Result<Space> {
     owned_space(conn, user, "bookmarks", id)
 }
@@ -206,9 +206,9 @@ fn owned_space(conn: &Connection, user: i64, table: &str, id: i64) -> Result<Spa
     }
 }
 
-/// Wohin etwas kommt: in einen Ordner (der den Bereich festlegt) oder,
-/// ohne Ordner, nach oben bzw. „Unsortiert“ der Gruppe (`group_id`) oder
-/// des eigenen Bereichs (beides `None`).
+/// Where something goes: into a folder (which determines the space) or,
+/// without a folder, to the top level or "Unsorted" of the group (`group_id`)
+/// or of the own space (both `None`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Place {
     pub folder_id: Option<i64>,
@@ -225,27 +225,27 @@ impl Place {
     }
 }
 
-/// Prüft das Ziel und gibt Bereich und Ordner zurück.
+/// Checks the target and returns space and folder.
 fn resolve(conn: &Connection, user: i64, place: Place) -> Result<(Space, Option<i64>)> {
     if let Some(folder) = place.folder_id {
         let space = folder_space(conn, user, folder).map_err(|error| match error {
-            LibraryError::NotFound => invalid("Der Ordner existiert nicht"),
+            LibraryError::NotFound => invalid("The folder does not exist"),
             other => other,
         })?;
         if place.group_id.is_some() && place.group_id != space.group_id() {
-            return Err(invalid("Der Ordner gehört nicht zu dieser Gruppe"));
+            return Err(invalid("The folder does not belong to this group"));
         }
         return Ok((space, Some(folder)));
     }
     match place.group_id {
         Some(group) if groups::is_member(conn, user, group)? => Ok((Space::Group(group), None)),
-        Some(_) => Err(invalid("Die Gruppe existiert nicht")),
+        Some(_) => Err(invalid("The group does not exist")),
         None => Ok((Space::User(user), None)),
     }
 }
 
-/// Entfernt Favoriten auf Bookmarks, auf die der Benutzer keinen Zugriff
-/// mehr hat (nach Verschieben zwischen Bereichen oder Verlassen einer Gruppe).
+/// Removes favorites on bookmarks the user no longer has access to
+/// (after moving between spaces or leaving a group).
 pub(crate) fn prune_favorites(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute(
         "DELETE FROM favorites WHERE NOT EXISTS (
@@ -259,37 +259,37 @@ pub(crate) fn prune_favorites(conn: &Connection) -> rusqlite::Result<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Eingaben prüfen
+// Input validation
 
-/// Prüft und normalisiert eine URL. Ohne Schema wird `https://` ergänzt.
+/// Validates and normalizes a URL. Without a scheme `https://` is added.
 pub fn parse_url(input: &str) -> Result<Url> {
     let input = input.trim();
     if input.is_empty() {
-        return Err(invalid("Bitte eine URL angeben"));
+        return Err(invalid("Please enter a URL"));
     }
     if input.len() > MAX_URL_LENGTH {
-        return Err(invalid("Die URL ist zu lang"));
+        return Err(invalid("The URL is too long"));
     }
     let url = match Url::parse(input) {
         Ok(url) => url,
         Err(url::ParseError::RelativeUrlWithoutBase) => Url::parse(&format!("https://{input}"))
-            .map_err(|_| invalid("Das ist keine gültige URL"))?,
-        Err(_) => return Err(invalid("Das ist keine gültige URL")),
+            .map_err(|_| invalid("That is not a valid URL"))?,
+        Err(_) => return Err(invalid("That is not a valid URL")),
     };
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(invalid("Nur http- und https-Adressen sind erlaubt"));
+        return Err(invalid("Only http and https addresses are allowed"));
     }
     if url.host_str().is_none_or(str::is_empty) {
-        return Err(invalid("Die URL braucht einen Host"));
+        return Err(invalid("The URL needs a host"));
     }
     if url.as_str().len() > MAX_URL_LENGTH {
-        return Err(invalid("Die URL ist zu lang"));
+        return Err(invalid("The URL is too long"));
     }
     Ok(url)
 }
 
-/// Bereinigt einen Namen (Ordner, Gruppe): Leerraum zusammenfassen,
-/// Steuerzeichen entfernen, Länge begrenzen. `None` = leer.
+/// Cleans up a name (folder, group): collapses whitespace, removes control
+/// characters, limits the length. `None` = empty.
 pub fn clean_name(input: &str) -> Option<String> {
     let name: String = input
         .split_whitespace()
@@ -303,13 +303,13 @@ pub fn clean_name(input: &str) -> Option<String> {
 }
 
 pub fn clean_folder_name(input: &str) -> Result<String> {
-    clean_name(input).ok_or_else(|| invalid("Bitte einen Ordnernamen angeben"))
+    clean_name(input).ok_or_else(|| invalid("Please enter a folder name"))
 }
 
 pub const MAX_ICON_CHARS: usize = 40;
 
-/// Name eines Ordner-Symbols oder einer Farbe: nur `a-z`, `0-9` und `-`. Welche
-/// Namen es gibt, weiss nur das Frontend; unbekannte zeigt es als Standard.
+/// Name of a folder icon or color: only `a-z`, `0-9` and `-`. Which names
+/// exist is only known to the frontend; unknown ones are shown as the default.
 pub fn clean_icon(input: &str) -> Result<&str> {
     let valid = !input.is_empty()
         && input.len() <= MAX_ICON_CHARS
@@ -319,18 +319,18 @@ pub fn clean_icon(input: &str) -> Result<&str> {
     if valid {
         Ok(input)
     } else {
-        Err(invalid("Ungültiges Ordner-Symbol oder ungültige Farbe"))
+        Err(invalid("Invalid folder icon or color"))
     }
 }
 
-/// Platzhalter-Titel, solange die Seite nicht abgerufen ist: der Host.
+/// Placeholder title while the page has not been fetched: the host.
 pub fn fallback_title(url: &Url) -> String {
     let host = url.host_str().unwrap_or_default();
     host.strip_prefix("www.").unwrap_or(host).to_string()
 }
 
 // ---------------------------------------------------------------------------
-// Bilder
+// Images
 
 pub fn image_path(images_dir: &Path, id: i64) -> PathBuf {
     images_dir.join(format!("{id}-og.jpg"))
@@ -340,7 +340,7 @@ pub fn icon_path(images_dir: &Path, id: i64) -> PathBuf {
     images_dir.join(format!("{id}-icon.png"))
 }
 
-/// Löscht die Bilddateien der angegebenen Bookmarks (Fehler werden ignoriert).
+/// Deletes the image files of the given bookmarks (errors are ignored).
 pub fn remove_image_files(images_dir: &Path, ids: &[i64]) {
     for id in ids {
         let _ = std::fs::remove_file(image_path(images_dir, *id));
@@ -348,10 +348,9 @@ pub fn remove_image_files(images_dir: &Path, ids: &[i64]) {
     }
 }
 
-/// Löscht Bilddateien, zu denen es kein Bookmark mehr gibt, und liegen
-/// gebliebene temporäre Dateien (`*.new`). Nur Dateien nach dem Muster
-/// `<id>-…`; alles andere bleibt unangetastet. Gibt die Zahl gelöschter
-/// Dateien zurück.
+/// Deletes image files without a bookmark and leftover temporary files
+/// (`*.new`). Only files matching `<id>-…`; everything else is left alone.
+/// Returns the number of deleted files.
 pub fn remove_orphan_images(conn: &Connection, images_dir: &Path) -> std::io::Result<usize> {
     let mut existing = std::collections::HashSet::new();
     let mut statement = conn
@@ -388,7 +387,7 @@ pub fn remove_orphan_images(conn: &Connection, images_dir: &Path) -> std::io::Re
 // ---------------------------------------------------------------------------
 // Lesen
 
-/// Spalten eines Bookmarks; `:user` = angemeldeter Benutzer (für den Favoriten).
+/// Columns of a bookmark; `:user` = signed-in user (for the favorite).
 const BOOKMARK_COLUMNS: &str = "b.id, b.folder_id, b.url, b.title, b.has_image, b.has_icon, \
      b.meta_status, b.created_at, b.updated_at, \
      EXISTS (SELECT 1 FROM favorites f WHERE f.bookmark_id = b.id AND f.user_id = :user), \
@@ -396,7 +395,7 @@ const BOOKMARK_COLUMNS: &str = "b.id, b.folder_id, b.url, b.title, b.has_image, 
 
 const FOLDER_COLUMNS: &str = "id, parent_id, name, created_at, icon, color, position, group_id";
 
-/// Bedingung „gehört dem Benutzer oder einer seiner Gruppen“.
+/// Condition "belongs to the user or one of their groups".
 const ACCESSIBLE: &str = "(user_id = :user OR group_id IN \
      (SELECT group_id FROM group_members WHERE user_id = :user))";
 
@@ -412,8 +411,8 @@ fn bookmark_from_row(row: &Row) -> rusqlite::Result<Bookmark> {
         group_id: row.get(10)?,
         url: row.get(2)?,
         title: row.get(3)?,
-        // ?v= sorgt dafür, dass der Browser neue Bilder lädt, obwohl er
-        // Bilder dauerhaft cachen darf.
+        // ?v= makes the browser load new images even though it may cache
+        // images forever.
         image: has_image.then(|| format!("/api/images/{id}-og.jpg?v={updated_at}")),
         icon: has_icon.then(|| format!("/api/images/{id}-icon.png?v={updated_at}")),
         meta_status: MetaStatus::parse(&status),
@@ -436,7 +435,7 @@ fn folder_from_row(row: &Row) -> rusqlite::Result<Folder> {
     })
 }
 
-/// Alles, worauf der Benutzer Zugriff hat: eigene Daten und die seiner Gruppen.
+/// Everything the user has access to: own data and that of their groups.
 pub fn load(conn: &Connection, user: i64) -> Result<Library> {
     let folders = conn
         .prepare(&format!(
@@ -482,7 +481,7 @@ pub fn get_folder(conn: &Connection, user: i64, id: i64) -> Result<Folder> {
     .ok_or(LibraryError::NotFound)
 }
 
-/// IDs des Ordners und aller Unterordner.
+/// IDs of the folder and all its subfolders.
 fn subtree(conn: &Connection, id: i64) -> Result<Vec<i64>> {
     Ok(conn
         .prepare(
@@ -497,11 +496,11 @@ fn subtree(conn: &Connection, id: i64) -> Result<Vec<i64>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Höchstzahl an Ordnerebenen, wie beim Import. Begrenzt auch die Rekursion
-/// beim Zusammenführen und hält den Export vollständig.
+/// Maximum number of folder levels, as for the import. Also limits the
+/// recursion when merging and keeps the export complete.
 pub const MAX_FOLDER_LEVELS: usize = crate::netscape::MAX_DEPTH;
 
-/// Ebenen unterhalb des Ordners (0 = keine Unterordner).
+/// Levels below the folder (0 = no subfolders).
 fn height(conn: &Connection, id: i64) -> Result<usize> {
     let height: i64 = conn.query_row(
         "WITH RECURSIVE down(id, n) AS (
@@ -517,7 +516,7 @@ fn height(conn: &Connection, id: i64) -> Result<usize> {
     Ok(usize::try_from(height).unwrap_or(0))
 }
 
-/// Passt ein Ordner mit `below` Ebenen darunter in `parent_id`?
+/// Does a folder with `below` levels underneath fit into `parent_id`?
 fn check_levels(conn: &Connection, parent_id: Option<i64>, below: usize) -> Result<()> {
     let level = match parent_id {
         Some(parent) => depth(conn, parent)? + 1,
@@ -525,13 +524,13 @@ fn check_levels(conn: &Connection, parent_id: Option<i64>, below: usize) -> Resu
     };
     if level + below >= MAX_FOLDER_LEVELS {
         return Err(invalid(&format!(
-            "Ordner lassen sich höchstens {MAX_FOLDER_LEVELS} Ebenen tief verschachteln"
+            "Folders can be nested at most {MAX_FOLDER_LEVELS} levels deep"
         )));
     }
     Ok(())
 }
 
-/// Position am Ende einer Ebene (Elternordner im Bereich, `None` = oberste Ebene).
+/// Position at the end of a level (parent folder in the space, `None` = top level).
 fn end_position(conn: &Connection, space: Space, parent_id: Option<i64>) -> Result<i64> {
     let (user_id, group_id) = space.columns();
     Ok(conn.query_row(
@@ -543,9 +542,9 @@ fn end_position(conn: &Connection, space: Space, parent_id: Option<i64>) -> Resu
 }
 
 // ---------------------------------------------------------------------------
-// Ordner ändern
+// Changing folders
 
-/// Legt einen Ordner an. `place.folder_id` = übergeordneter Ordner.
+/// Creates a folder. `place.folder_id` = parent folder.
 pub fn create_folder(conn: &Connection, user: i64, name: &str, place: Place) -> Result<Folder> {
     let name = clean_folder_name(name)?;
     let (space, parent_id) = resolve(conn, user, place)?;
@@ -560,11 +559,11 @@ pub fn create_folder(conn: &Connection, user: i64, name: &str, place: Place) -> 
     get_folder(conn, user, conn.last_insert_rowid())
 }
 
-/// Änderungen an einem Ordner; `None` = unverändert, `Some(None)` = zurücksetzen.
+/// Changes to a folder; `None` = unchanged, `Some(None)` = reset.
 #[derive(Debug, Default)]
 pub struct FolderUpdate<'a> {
     pub name: Option<&'a str>,
-    /// Neuer Ort (übergeordneter Ordner bzw. oberste Ebene eines Bereichs).
+    /// New location (parent folder or top level of a space).
     pub parent: Option<Place>,
     pub icon: Option<Option<&'a str>>,
     pub color: Option<Option<&'a str>>,
@@ -604,9 +603,9 @@ pub fn update_folder(
     get_folder(conn, user, id)
 }
 
-/// Hängt einen Ordner an das Ende einer anderen Ebene, auch in einem anderen
-/// Bereich: Dann wechselt der ganze Unterbaum mit allen Bookmarks dorthin.
-/// Liegt er schon dort, passiert nichts (ausser `force`).
+/// Appends a folder to the end of another level, also in another space:
+/// then the whole subtree with all bookmarks moves there.
+/// If it is already there, nothing happens (unless `force`).
 fn move_folder(conn: &Connection, user: i64, id: i64, place: Place, force: bool) -> Result<()> {
     let current = get_folder(conn, user, id)?;
     let current_space = folder_space(conn, user, id)?;
@@ -618,7 +617,7 @@ fn move_folder(conn: &Connection, user: i64, id: i64, place: Place, force: bool)
         && subtree(conn, id)?.contains(&parent)
     {
         return Err(invalid(
-            "Ein Ordner kann nicht in sich selbst oder einen seiner Unterordner verschoben werden",
+            "A folder cannot be moved into itself or one of its subfolders",
         ));
     }
     check_levels(conn, parent_id, height(conn, id)?)?;
@@ -644,28 +643,28 @@ fn move_folder(conn: &Connection, user: i64, id: i64, place: Place, force: bool)
     Ok(())
 }
 
-/// Höchstzahl an Ordnern pro Ebene beim Sortieren (so viele erlaubt der Import insgesamt).
+/// Maximum number of folders per level when sorting (as many as the import allows in total).
 pub const MAX_ORDER_IDS: usize = 10_000;
 
-/// Legt die Reihenfolge einer Ebene fest. Ordner aus anderen Ebenen (auch aus
-/// anderen Bereichen) werden dabei hierher verschoben (Ziehen auf eine
-/// Position). Ordner der Ebene, die in `ids` fehlen (veraltete Ansicht),
-/// kommen danach in ihrer bisherigen Reihenfolge.
+/// Sets the order of a level. Folders from other levels (also from other
+/// spaces) are moved here (dragging onto a position). Folders of the level
+/// missing from `ids` (stale view) follow afterwards in their previous
+/// order.
 pub fn order_folders(conn: &mut Connection, user: i64, place: Place, ids: &[i64]) -> Result<()> {
     if ids.is_empty() || ids.len() > MAX_ORDER_IDS {
-        return Err(invalid("Ungültige Ordnerliste"));
+        return Err(invalid("Invalid folder list"));
     }
     let unique: std::collections::HashSet<i64> = ids.iter().copied().collect();
     if unique.len() != ids.len() {
-        return Err(invalid("Ein Ordner kommt doppelt vor"));
+        return Err(invalid("A folder appears twice"));
     }
     let tx = conn.transaction()?;
     let (space, parent_id) = resolve(&tx, user, place)?;
     for &id in ids {
         move_folder(&tx, user, id, place, false)?;
     }
-    // Erst alle nach hinten schieben, dann die genannten nach vorne: So landen
-    // fehlende dahinter und behalten ihre Reihenfolge.
+    // First push all to the back, then the listed ones to the front: missing
+    // ones end up behind and keep their order.
     let (user_id, group_id) = space.columns();
     tx.execute(
         "UPDATE folders SET position = position + ?2
@@ -681,17 +680,17 @@ pub fn order_folders(conn: &mut Connection, user: i64, place: Place, ids: &[i64]
     Ok(())
 }
 
-/// Was mit dem Inhalt eines gelöschten Ordners passiert.
+/// What happens to the content of a deleted folder.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DeleteContents {
-    /// Unterordner und Bookmarks mitlöschen.
+    /// Delete subfolders and bookmarks too.
     Delete,
-    /// Unterordner und Bookmarks in den übergeordneten Ordner verschieben.
+    /// Move subfolders and bookmarks into the parent folder.
     MoveUp,
 }
 
-/// Löscht einen Ordner. Gibt die IDs gelöschter Bookmarks zurück, damit
-/// deren Bilder entfernt werden können.
+/// Deletes a folder. Returns the IDs of deleted bookmarks so their
+/// images can be removed.
 pub fn delete_folder(
     conn: &mut Connection,
     user: i64,
@@ -704,20 +703,20 @@ pub fn delete_folder(
     Ok(deleted)
 }
 
-/// Höchstzahl an IDs pro Sammelanfrage (so viele Bookmarks erlaubt der Import).
+/// Maximum number of IDs per bulk request (as many bookmarks as the import allows).
 pub const MAX_BULK_IDS: usize = 50_000;
 
 fn check_bulk(ids: &[i64]) -> Result<()> {
     if ids.is_empty() {
-        return Err(invalid("Nichts ausgewählt"));
+        return Err(invalid("Nothing selected"));
     }
     if ids.len() > MAX_BULK_IDS {
-        return Err(invalid("Zu viele Einträge auf einmal"));
+        return Err(invalid("Too many entries at once"));
     }
     Ok(())
 }
 
-/// Anzahl der übergeordneten Ordner.
+/// Number of parent folders.
 fn depth(conn: &Connection, id: i64) -> Result<usize> {
     let depth: i64 = conn.query_row(
         "WITH RECURSIVE up(id, n) AS (
@@ -732,7 +731,7 @@ fn depth(conn: &Connection, id: i64) -> Result<usize> {
     Ok(usize::try_from(depth).unwrap_or(0))
 }
 
-/// Zugängliche Ordner aus `ids`, ohne Doppelte, die tiefsten zuerst.
+/// Accessible folders from `ids`, without duplicates, deepest first.
 fn deepest_first(conn: &Connection, user: i64, ids: &[i64]) -> Result<Vec<i64>> {
     let mut found = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -745,9 +744,9 @@ fn deepest_first(conn: &Connection, user: i64, ids: &[i64]) -> Result<Vec<i64>> 
     Ok(found.into_iter().map(|(_, id)| id).collect())
 }
 
-/// Löscht mehrere Ordner in einer Transaktion. Die tiefsten zuerst: So landet
-/// der Inhalt bei „nach oben verschieben“ über dem obersten gelöschten Ordner.
-/// Gibt die IDs gelöschter Bookmarks zurück.
+/// Deletes several folders in one transaction. Deepest first, so with
+/// "move up" the content ends up above the topmost deleted folder.
+/// Returns the IDs of deleted bookmarks.
 pub fn delete_folders(
     conn: &mut Connection,
     user: i64,
@@ -760,7 +759,7 @@ pub fn delete_folders(
     for id in deepest_first(&tx, user, ids)? {
         match delete_folder_in(&tx, user, id, contents) {
             Ok(ids) => deleted.extend(ids),
-            // Schon mit einem anderen gelöscht.
+            // Already deleted together with another one.
             Err(LibraryError::NotFound) => {}
             Err(error) => return Err(error),
         }
@@ -769,9 +768,9 @@ pub fn delete_folders(
     Ok(deleted)
 }
 
-/// Führt Ordner in `target` zusammen: Bookmarks und Unterordner wandern
-/// hinein, gleichnamige Unterordner werden ebenfalls zusammengeführt (wie
-/// beim Import). Die Quellen werden danach gelöscht. Nur innerhalb eines Bereichs.
+/// Merges folders into `target`: bookmarks and subfolders move into it,
+/// subfolders with the same name are merged as well (as in the import).
+/// The sources are deleted afterwards. Only within one space.
 pub fn merge_folders(
     conn: &mut Connection,
     user: i64,
@@ -782,28 +781,26 @@ pub fn merge_folders(
     let tx = conn.transaction()?;
     let target_space = folder_space(&tx, user, target)?;
     if sources.contains(&target) {
-        return Err(invalid("Der Zielordner kann nicht zugleich Quelle sein"));
+        return Err(invalid("The target folder cannot also be a source"));
     }
     let sources = deepest_first(&tx, user, sources)?;
     for &source in &sources {
         if folder_space(&tx, user, source)? != target_space {
-            return Err(invalid(
-                "Ordner aus verschiedenen Bereichen lassen sich nicht zusammenführen",
-            ));
+            return Err(invalid("Folders from different spaces cannot be merged"));
         }
         if subtree(&tx, source)?.contains(&target) {
             return Err(invalid(
-                "Ein Ordner kann nicht in einen seiner Unterordner zusammengeführt werden",
+                "A folder cannot be merged into one of its subfolders",
             ));
         }
-        // Die Unterordner der Quelle landen eine Ebene unter dem Ziel.
+        // The subfolders of the source end up one level below the target.
         if let Some(below) = height(&tx, source)?.checked_sub(1) {
             check_levels(&tx, Some(target), below)?;
         }
     }
     for source in sources {
-        // Tiefere Quellen zuerst: Eine Quelle in einer anderen Quelle ist noch
-        // da, wenn sie an der Reihe ist.
+        // Deeper sources first: a source inside another source still exists
+        // when its turn comes.
         if folder_space(&tx, user, source).is_ok() {
             merge_into(&tx, source, target)?;
         }
@@ -876,13 +873,13 @@ fn delete_folder_in(
             ids
         }
     };
-    // ON DELETE CASCADE entfernt Unterordner und deren Bookmarks.
+    // ON DELETE CASCADE removes subfolders and their bookmarks.
     tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
     Ok(deleted)
 }
 
 // ---------------------------------------------------------------------------
-// Bookmarks ändern
+// Changing bookmarks
 
 pub fn create_bookmark(
     conn: &Connection,
@@ -909,22 +906,22 @@ pub fn create_bookmark(
 #[derive(Default)]
 pub struct BookmarkUpdate<'a> {
     pub url: Option<&'a str>,
-    /// Leerer Titel = wieder automatisch aus der Seite übernehmen.
+    /// Empty title = take it from the page automatically again.
     pub title: Option<&'a str>,
-    /// Neuer Ort (Ordner bzw. „Unsortiert“ eines Bereichs).
+    /// New location (folder or "Unsorted" of a space).
     pub place: Option<Place>,
     pub favorite: Option<bool>,
 }
 
 pub struct UpdateOutcome {
     pub bookmark: Bookmark,
-    /// Die Seite muss neu abgerufen werden.
+    /// The page has to be fetched again.
     pub refetch: bool,
-    /// Die URL hat sich geändert; alte Bilder gehören nicht mehr dazu.
+    /// The URL has changed; old images no longer belong to it.
     pub url_changed: bool,
 }
 
-/// Verschiebt ein Bookmark (auch in einen anderen Bereich).
+/// Moves a bookmark (also into another space).
 fn place_bookmark(conn: &Connection, id: i64, space: Space, folder_id: Option<i64>) -> Result<()> {
     let (user_id, group_id) = space.columns();
     conn.execute(
@@ -949,7 +946,7 @@ fn set_favorite(conn: &Connection, user: i64, id: i64, favorite: bool) -> Result
     Ok(())
 }
 
-/// Ändert ein Bookmark.
+/// Changes a bookmark.
 pub fn update_bookmark(
     conn: &Connection,
     user: i64,
@@ -981,8 +978,8 @@ pub fn update_bookmark(
                 params![id, title],
             )?,
             None => {
-                // Sofort den Hostnamen als Titel; der Abruf ersetzt ihn, falls
-                // die Seite abrufbar ist (bei internen Adressen bleibt er).
+                // Use the host name as the title right away; the fetch replaces it
+                // if the page can be fetched (for internal addresses it stays).
                 let url: String =
                     conn.query_row("SELECT url FROM bookmarks WHERE id = ?1", [id], |row| {
                         row.get(0)
@@ -1010,8 +1007,8 @@ pub fn update_bookmark(
     if let Some(favorite) = update.favorite {
         set_favorite(conn, user, id, favorite)?;
     }
-    // Nur das Favoriten-Merkmal geändert: `updated_at` bleibt, sonst würde der
-    // Browser die Bilder (Adresse mit `?v=updated_at`) neu laden.
+    // Only the favorite flag changed: `updated_at` stays, otherwise the
+    // browser would reload the images (address with `?v=updated_at`).
     if update.url.is_some() || update.title.is_some() || update.place.is_some() {
         conn.execute(
             "UPDATE bookmarks SET updated_at = ?2 WHERE id = ?1",
@@ -1033,7 +1030,7 @@ pub fn delete_bookmark(conn: &Connection, user: i64, id: i64) -> Result<()> {
     }
 }
 
-/// Was mit mehreren ausgewählten Bookmarks passiert.
+/// What happens to several selected bookmarks.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BulkAction {
     Move(Place),
@@ -1041,9 +1038,9 @@ pub enum BulkAction {
     Favorite(bool),
 }
 
-/// Ändert mehrere Bookmarks in einer Transaktion. Unbekannte und fremde IDs
-/// werden übersprungen. Gibt die Zahl der geänderten und die IDs der
-/// gelöschten zurück.
+/// Changes several bookmarks in one transaction. Unknown and foreign IDs
+/// are skipped. Returns the number of changed ones and the IDs of the
+/// deleted ones.
 pub fn bulk_bookmarks(
     conn: &mut Connection,
     user: i64,
@@ -1063,7 +1060,7 @@ pub fn bulk_bookmarks(
         if !seen.insert(id) || bookmark_space(&tx, user, id).is_err() {
             continue;
         }
-        // updated_at bleibt beim Verschieben und Markieren: sonst laden alle Bilder neu.
+        // updated_at stays when moving and marking: otherwise all images reload.
         match (action, target) {
             (BulkAction::Move(_), Some((space, folder_id))) => {
                 place_bookmark(&tx, id, space, folder_id)?;
@@ -1103,9 +1100,9 @@ pub fn remove_image(conn: &Connection, user: i64, id: i64) -> Result<Bookmark> {
 }
 
 // ---------------------------------------------------------------------------
-// Für den Hintergrund-Abruf (ohne Benutzerbezug)
+// For the background fetch (not tied to a user)
 
-/// Nach so vielen abgebrochenen Versuchen gilt ein Bookmark als fehlgeschlagen.
+/// After this many aborted attempts a bookmark counts as failed.
 pub const MAX_FETCH_ATTEMPTS: i64 = 3;
 
 pub fn pending_ids(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<i64>> {
@@ -1117,8 +1114,8 @@ pub fn pending_ids(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<i64>
     .collect()
 }
 
-/// Bookmarks, deren Abruf mehrmals abgebrochen ist (z. B. Absturz beim
-/// Verarbeiten eines Bildes), werden nicht endlos neu versucht.
+/// Bookmarks whose fetch was aborted several times (e.g. a crash while
+/// processing an image) are not retried endlessly.
 pub fn fail_exhausted(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute(
         "UPDATE bookmarks SET meta_status = 'failed'
@@ -1127,8 +1124,8 @@ pub fn fail_exhausted(conn: &Connection) -> rusqlite::Result<usize> {
     )
 }
 
-/// Zählt einen Abrufversuch und gibt die URL zurück, falls das Bookmark
-/// noch abgerufen werden soll.
+/// Counts a fetch attempt and returns the URL if the bookmark should still
+/// be fetched.
 pub fn begin_fetch(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
     conn.query_row(
         "UPDATE bookmarks SET fetch_attempts = fetch_attempts + 1
@@ -1140,8 +1137,8 @@ pub fn begin_fetch(conn: &Connection, id: i64) -> rusqlite::Result<Option<String
     .optional()
 }
 
-/// Ob zu einem Bookmark, auf das `user` Zugriff hat, ein Vorschaubild bzw.
-/// Favicon gespeichert ist.
+/// Whether a preview image or favicon is stored for a bookmark `user` has
+/// access to.
 pub fn has_file(conn: &Connection, user: i64, id: i64, icon: bool) -> Result<bool> {
     if bookmark_space(conn, user, id).is_err() {
         return Ok(false);
@@ -1157,7 +1154,7 @@ pub fn has_file(conn: &Connection, user: i64, id: i64, icon: bool) -> Result<boo
         .unwrap_or(false))
 }
 
-/// Was der Abruf ergeben hat.
+/// What the fetch returned.
 pub struct FetchResult {
     pub status: MetaStatus,
     pub title: Option<String>,
@@ -1176,8 +1173,8 @@ impl FetchResult {
     }
 }
 
-/// Speichert das Ergebnis, aber nur, wenn sich die URL inzwischen nicht
-/// geändert hat. Ein Bild, das neu nicht gefunden wurde, bleibt erhalten.
+/// Stores the result, but only if the URL has not changed in the meantime.
+/// An image that was not found again is kept.
 pub fn store_fetch_result(
     conn: &Connection,
     id: i64,
@@ -1210,20 +1207,20 @@ pub fn store_fetch_result(
 #[derive(Debug, Default, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub struct ImportResult {
-    /// Neu angelegte Ordner (gleichnamige vorhandene Ordner werden weiterverwendet).
+    /// Newly created folders (existing folders with the same name are reused).
     pub folders: u32,
     pub bookmarks: u32,
-    /// Übersprungen, weil die Adresse schon gespeichert ist.
+    /// Skipped because the address is already stored.
     pub duplicates: u32,
-    /// Übersprungen, weil die Adresse ungültig ist (z. B. `javascript:`).
+    /// Skipped because the address is invalid (e.g. `javascript:`).
     pub invalid: u32,
-    /// Weggelassen, weil die Datei zu viele Einträge hat.
+    /// Left out because the file has too many entries.
     pub dropped: u32,
 }
 
-/// Übernimmt eine importierte Ordnerstruktur in den eigenen Bereich, in einer
-/// Transaktion. Doppelte Adressen (unter den eigenen Bookmarks) werden
-/// übersprungen, gleichnamige eigene Ordner zusammengeführt.
+/// Takes over an imported folder structure into the own space, in one
+/// transaction. Duplicate addresses (among the own bookmarks) are skipped,
+/// own folders with the same name are merged.
 pub fn import(
     conn: &mut Connection,
     user: i64,
@@ -1261,7 +1258,7 @@ fn import_level(
     result: &mut ImportResult,
     now: i64,
 ) -> Result<()> {
-    // Nur sinnvolle Zeitstempel übernehmen (nicht in der Zukunft).
+    // Only take over sensible timestamps (not in the future).
     let date = |value: Option<i64>| value.filter(|&v| v <= now + 86_400).unwrap_or(now);
 
     let mut insert = tx.prepare_cached(
@@ -1293,7 +1290,7 @@ fn import_level(
     drop(insert);
 
     for child in &folder.folders {
-        let name = clean_folder_name(&child.name).unwrap_or_else(|_| "Ohne Namen".into());
+        let name = clean_folder_name(&child.name).unwrap_or_else(|_| "Untitled".into());
         let found: Option<i64> = tx
             .query_row(
                 "SELECT id FROM folders
@@ -1326,7 +1323,7 @@ mod tests {
     use crate::{db::open_test, users::tests::add};
 
     #[test]
-    fn verwaiste_bilder_werden_entfernt() {
+    fn orphan_images_are_removed() {
         let conn = open_test();
         let anna = add(&conn, "anna");
         let kept = create_bookmark(&conn, anna, "https://a.example", None, Place::default())
@@ -1348,7 +1345,7 @@ mod tests {
         }
 
         assert_eq!(remove_orphan_images(&conn, dir.path()).unwrap(), 3);
-        // Bilder vorhandener Bookmarks bleiben, Fremdes wird nicht angefasst.
+        // Images of existing bookmarks stay, foreign files are not touched.
         assert!(file(&format!("{kept}-og.jpg")).exists());
         assert!(file(&format!("{kept}-icon.png")).exists());
         assert!(!file(&format!("{kept}-og.new")).exists());
@@ -1361,7 +1358,7 @@ mod tests {
     }
 
     #[test]
-    fn urls_pruefen() {
+    fn validate_urls() {
         assert_eq!(
             parse_url("example.com/a").unwrap().as_str(),
             "https://example.com/a"
@@ -1381,7 +1378,7 @@ mod tests {
     }
 
     #[test]
-    fn bookmark_anlegen_aendern_loeschen() {
+    fn create_change_delete_bookmark() {
         let conn = open_test();
         let u = add(&conn, "anna");
         let folder = create_folder(&conn, u, "  Rust  ", Place::folder(None)).unwrap();
@@ -1399,16 +1396,16 @@ mod tests {
         assert_eq!(bookmark.meta_status, MetaStatus::Pending);
         assert_eq!(bookmark.folder_id, Some(folder.id));
 
-        // Abruf speichert Titel, weil er noch automatisch ist.
+        // The fetch stores the title because it is still automatic.
         let result = FetchResult {
             status: MetaStatus::Done,
-            title: Some("Rust lernen".into()),
+            title: Some("Learn Rust".into()),
             has_image: true,
             has_icon: false,
         };
         assert!(store_fetch_result(&conn, bookmark.id, &bookmark.url, &result).unwrap());
         let stored = get_bookmark(&conn, u, bookmark.id).unwrap();
-        assert_eq!(stored.title, "Rust lernen");
+        assert_eq!(stored.title, "Learn Rust");
         assert!(
             stored
                 .image
@@ -1417,10 +1414,10 @@ mod tests {
         );
         assert_eq!(stored.icon, None);
 
-        // Eigener Titel wird vom Abruf nicht überschrieben.
+        // A custom title is not overwritten by the fetch.
         let update = BookmarkUpdate {
             url: None,
-            title: Some("Mein Titel"),
+            title: Some("My title"),
             place: Some(Place::folder(None)),
             favorite: None,
         };
@@ -1429,15 +1426,15 @@ mod tests {
         let updated = outcome.bookmark;
         assert_eq!(
             (updated.title.as_str(), updated.folder_id),
-            ("Mein Titel", None)
+            ("My title", None)
         );
         store_fetch_result(&conn, bookmark.id, &bookmark.url, &result).unwrap();
         assert_eq!(
             get_bookmark(&conn, u, bookmark.id).unwrap().title,
-            "Mein Titel"
+            "My title"
         );
 
-        // Neue URL: neu abrufen; ein alter Abruf für die alte URL wird verworfen.
+        // New URL: fetch again; an old fetch for the old URL is discarded.
         let update = BookmarkUpdate {
             url: Some("https://doc.rust-lang.org"),
             ..Default::default()
@@ -1445,11 +1442,11 @@ mod tests {
         let outcome = update_bookmark(&conn, u, bookmark.id, update).unwrap();
         assert!(outcome.refetch && outcome.url_changed);
         assert_eq!(outcome.bookmark.meta_status, MetaStatus::Pending);
-        // Das Bild der alten URL gehört nicht mehr dazu.
+        // The image of the old URL no longer belongs to it.
         assert_eq!(outcome.bookmark.image, None);
         assert!(!store_fetch_result(&conn, bookmark.id, &bookmark.url, &result).unwrap());
 
-        // Versuche werden gezählt; nach zu vielen gilt der Abruf als fehlgeschlagen.
+        // Attempts are counted; after too many the fetch counts as failed.
         for _ in 0..MAX_FETCH_ATTEMPTS {
             assert!(begin_fetch(&conn, bookmark.id).unwrap().is_some());
         }
@@ -1471,7 +1468,7 @@ mod tests {
     }
 
     #[test]
-    fn ordner_verschieben_und_loeschen() {
+    fn move_and_delete_folders() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
         let a = create_folder(&conn, u, "A", Place::folder(None)).unwrap();
@@ -1494,7 +1491,7 @@ mod tests {
         )
         .unwrap();
 
-        // Keine Kreise.
+        // No cycles.
         assert!(matches!(
             update_folder(
                 &conn,
@@ -1528,7 +1525,7 @@ mod tests {
             Err(LibraryError::Invalid(_))
         ));
 
-        // B löschen, Inhalt nach oben: C und das Bookmark landen in A.
+        // Delete B, content up: C and the bookmark end up in A.
         assert!(
             delete_folder(&mut conn, u, b.id, DeleteContents::MoveUp)
                 .unwrap()
@@ -1540,7 +1537,7 @@ mod tests {
             Some(a.id)
         );
 
-        // A mit Inhalt löschen: alles weg.
+        // Delete A with content: everything is gone.
         let mut deleted = delete_folder(&mut conn, u, a.id, DeleteContents::Delete).unwrap();
         deleted.sort();
         assert_eq!(deleted, vec![in_b.id, in_c.id]);
@@ -1549,7 +1546,7 @@ mod tests {
         assert!(load(&conn, u).unwrap().bookmarks.is_empty());
     }
 
-    /// Namen der Ordner einer Ebene in geladener Reihenfolge.
+    /// Names of the folders of a level in loaded order.
     fn level(conn: &Connection, u: i64, parent: Option<i64>) -> Vec<String> {
         load(conn, u)
             .unwrap()
@@ -1561,7 +1558,7 @@ mod tests {
     }
 
     #[test]
-    fn ordner_tiefe_begrenzt() {
+    fn folder_depth_limited() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
         let mut chain = vec![
@@ -1579,11 +1576,11 @@ mod tests {
         }
         let deepest = *chain.last().unwrap();
         assert!(matches!(
-            create_folder(&conn, u, "zu tief", Place::folder(Some(deepest))),
+            create_folder(&conn, u, "too deep", Place::folder(Some(deepest))),
             Err(LibraryError::Invalid(_))
         ));
 
-        // Ein Ordner mit Unterordner passt nicht unter die vorletzte Ebene.
+        // A folder with a subfolder does not fit below the second-to-last level.
         let top = create_folder(&conn, u, "X", Place::folder(None))
             .unwrap()
             .id;
@@ -1602,11 +1599,11 @@ mod tests {
             Err(LibraryError::Invalid(_))
         ));
         assert!(matches!(
-            // Y käme unter die tiefste Ebene.
+            // Y would end up below the deepest level.
             merge_folders(&mut conn, u, deepest, &[top]),
             Err(LibraryError::Invalid(_))
         ));
-        // Eine Ebene höher geht es.
+        // One level higher works.
         let change = FolderUpdate {
             parent: Some(Place::folder(Some(chain[MAX_FOLDER_LEVELS - 3]))),
             ..Default::default()
@@ -1615,10 +1612,10 @@ mod tests {
     }
 
     #[test]
-    fn ordner_sortieren() {
+    fn sorting_folders() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
-        // Bestehende Ordner (Position 0) nach Namen, neue ans Ende.
+        // Existing folders (position 0) by name, new ones at the end.
         for name in ["C", "A"] {
             let id = create_folder(&conn, u, name, Place::folder(None))
                 .unwrap()
@@ -1640,14 +1637,14 @@ mod tests {
         order_folders(&mut conn, u, Place::folder(None), &order).unwrap();
         assert_eq!(level(&conn, u, None), ["B", "C", "A"]);
 
-        // Fehlende Ordner kommen danach, ein neuer ans Ende.
+        // Missing folders come afterwards, a new one at the end.
         let order = ids(&["A", "B"], &conn);
         order_folders(&mut conn, u, Place::folder(None), &order).unwrap();
         assert_eq!(level(&conn, u, None), ["A", "B", "C"]);
         create_folder(&conn, u, "0", Place::folder(None)).unwrap();
         assert_eq!(level(&conn, u, None), ["A", "B", "C", "0"]);
 
-        // In eine andere Ebene an eine bestimmte Stelle ziehen.
+        // Drag into another level at a specific position.
         let x = create_folder(&conn, u, "X", Place::folder(Some(b.id))).unwrap();
         let y = create_folder(&conn, u, "Y", Place::folder(Some(b.id))).unwrap();
         let a = ids(&["A"], &conn)[0];
@@ -1655,7 +1652,7 @@ mod tests {
         assert_eq!(level(&conn, u, Some(b.id)), ["X", "A", "Y"]);
         assert_eq!(level(&conn, u, None), ["B", "C", "0"]);
 
-        // Verschieben per Bearbeiten hängt ans Ende.
+        // Moving via edit appends at the end.
         let change = FolderUpdate {
             parent: Some(Place::folder(None)),
             ..Default::default()
@@ -1663,7 +1660,7 @@ mod tests {
         update_folder(&conn, u, x.id, change).unwrap();
         assert_eq!(level(&conn, u, None), ["B", "C", "0", "X"]);
 
-        // Kein Kreis, keine Doppelten, nichts Leeres; bei Fehler bleibt alles.
+        // No cycle, no duplicates, nothing empty; on error everything stays.
         assert!(matches!(
             order_folders(&mut conn, u, Place::folder(Some(a)), &[b.id]),
             Err(LibraryError::Invalid(_))
@@ -1684,7 +1681,7 @@ mod tests {
     }
 
     #[test]
-    fn ordner_symbol_und_favorit() {
+    fn folder_icon_and_favorite() {
         let conn = open_test();
         let u = add(&conn, "anna");
         let folder = create_folder(&conn, u, "A", Place::folder(None)).unwrap();
@@ -1725,15 +1722,15 @@ mod tests {
             .unwrap()
             .bookmark;
         assert!(updated.favorite);
-        // Nur markiert: Bildadressen bleiben gleich.
+        // Only marked: image addresses stay the same.
         assert_eq!(updated.updated_at, bookmark.updated_at);
     }
 
     #[test]
-    fn mehrere_bookmarks_aendern() {
+    fn change_several_bookmarks() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
-        let folder = create_folder(&conn, u, "Ziel", Place::folder(None)).unwrap();
+        let folder = create_folder(&conn, u, "Target", Place::folder(None)).unwrap();
         let ids: Vec<i64> = (0..3)
             .map(|i| {
                 create_bookmark(
@@ -1773,7 +1770,7 @@ mod tests {
         );
         assert_eq!(library.bookmarks.iter().filter(|b| b.favorite).count(), 2);
 
-        // Unbekannter Zielordner: nichts ändert sich.
+        // Unknown target folder: nothing changes.
         assert!(matches!(
             bulk_bookmarks(
                 &mut conn,
@@ -1796,11 +1793,11 @@ mod tests {
     }
 
     #[test]
-    fn mehrere_ordner_loeschen() {
+    fn delete_several_folders() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
-        // Oben > A > B, beide A und B ausgewählt.
-        let top = create_folder(&conn, u, "Oben", Place::folder(None)).unwrap();
+        // Top > A > B, both A and B selected.
+        let top = create_folder(&conn, u, "Top", Place::folder(None)).unwrap();
         let a = create_folder(&conn, u, "A", Place::folder(Some(top.id))).unwrap();
         let b = create_folder(&conn, u, "B", Place::folder(Some(a.id))).unwrap();
         let c = create_folder(&conn, u, "C", Place::folder(Some(b.id))).unwrap();
@@ -1821,7 +1818,7 @@ mod tests {
         )
         .unwrap();
 
-        // Nach oben: Inhalt beider landet in „Oben“.
+        // Up: the content of both ends up in "Top".
         delete_folders(&mut conn, u, &[a.id, b.id], DeleteContents::MoveUp).unwrap();
         assert_eq!(get_folder(&conn, u, c.id).unwrap().parent_id, Some(top.id));
         assert_eq!(
@@ -1833,7 +1830,7 @@ mod tests {
             Some(top.id)
         );
 
-        // Mitlöschen, auch wenn ein Ordner im anderen liegt.
+        // Delete with content, even if one folder is inside the other.
         let d = create_folder(&conn, u, "D", Place::folder(Some(c.id))).unwrap();
         let in_d = create_bookmark(
             &conn,
@@ -1851,14 +1848,14 @@ mod tests {
     }
 
     #[test]
-    fn ordner_zusammenfuehren() {
+    fn merging_folders() {
         let mut conn = open_test();
         let u = add(&conn, "anna");
-        let target = create_folder(&conn, u, "Ziel", Place::folder(None)).unwrap();
-        let docs = create_folder(&conn, u, "Doku", Place::folder(Some(target.id))).unwrap();
+        let target = create_folder(&conn, u, "Target", Place::folder(None)).unwrap();
+        let docs = create_folder(&conn, u, "Docs", Place::folder(Some(target.id))).unwrap();
         let x = create_folder(&conn, u, "X", Place::folder(None)).unwrap();
-        let x_docs = create_folder(&conn, u, "Doku", Place::folder(Some(x.id))).unwrap();
-        let x_other = create_folder(&conn, u, "Anderes", Place::folder(Some(x.id))).unwrap();
+        let x_docs = create_folder(&conn, u, "Docs", Place::folder(Some(x.id))).unwrap();
+        let x_other = create_folder(&conn, u, "Other", Place::folder(Some(x.id))).unwrap();
         let y = create_folder(&conn, u, "Y", Place::folder(Some(x.id))).unwrap();
         let in_x = create_bookmark(
             &conn,
@@ -1885,7 +1882,7 @@ mod tests {
         )
         .unwrap();
 
-        // Ziel in einer Quelle oder selbst Quelle: abgelehnt.
+        // Target inside a source or itself a source: rejected.
         assert!(matches!(
             merge_folders(&mut conn, u, x_docs.id, &[x.id]),
             Err(LibraryError::Invalid(_))
@@ -1899,7 +1896,7 @@ mod tests {
             Err(LibraryError::NotFound)
         ));
 
-        // Y liegt in X und ist auch Quelle.
+        // Y is inside X and is also a source.
         merge_folders(&mut conn, u, target.id, &[x.id, y.id]).unwrap();
         let library = load(&conn, u).unwrap();
         let ids: Vec<i64> = library.folders.iter().map(|f| f.id).collect();
@@ -1920,7 +1917,7 @@ mod tests {
             get_bookmark(&conn, u, in_y.id).unwrap().folder_id,
             Some(target.id)
         );
-        // Gleichnamiger Unterordner wurde zusammengeführt.
+        // The subfolder with the same name was merged.
         assert_eq!(
             get_bookmark(&conn, u, in_docs.id).unwrap().folder_id,
             Some(docs.id)
@@ -1935,21 +1932,21 @@ mod tests {
     }
 
     #[test]
-    fn benutzer_sehen_und_aendern_nichts_fremdes() {
+    fn users_cannot_see_or_change_foreign_data() {
         let mut conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
-        let folder = create_folder(&conn, anna, "Privat", Place::default()).unwrap();
+        let folder = create_folder(&conn, anna, "Private", Place::default()).unwrap();
         let bookmark = create_bookmark(
             &conn,
             anna,
-            "https://geheim.example",
+            "https://secret.example",
             None,
             Place::folder(Some(folder.id)),
         )
         .unwrap();
 
-        // Ben sieht nichts und bekommt überall „nicht gefunden“.
+        // Ben sees nothing and gets "not found" everywhere.
         let library = load(&conn, ben).unwrap();
         assert!(library.folders.is_empty() && library.bookmarks.is_empty());
         assert_eq!(
@@ -1961,7 +1958,7 @@ mod tests {
             Err(LibraryError::NotFound)
         );
         let rename = FolderUpdate {
-            name: Some("Übernommen"),
+            name: Some("Taken over"),
             ..Default::default()
         };
         assert_eq!(
@@ -1993,7 +1990,7 @@ mod tests {
             delete_folder(&mut conn, ben, folder.id, DeleteContents::Delete),
             Err(LibraryError::NotFound)
         );
-        // Nicht in fremde Ordner anlegen oder verschieben.
+        // No creating or moving into foreign folders.
         assert!(matches!(
             create_bookmark(
                 &conn,
@@ -2031,14 +2028,14 @@ mod tests {
         assert_eq!(
             merge_folders(&mut conn, ben, ben_folder.id, &[folder.id]).map(|f| f.id),
             Ok(ben_folder.id),
-            "fremde Quellen werden übersprungen"
+            "foreign sources are skipped"
         );
         assert_eq!(
             merge_folders(&mut conn, ben, folder.id, &[ben_folder.id]),
             Err(LibraryError::NotFound)
         );
 
-        // Sammelaktionen und Ordner-Löschen überspringen fremde IDs.
+        // Bulk actions and folder deletion skip foreign IDs.
         let (changed, deleted) =
             bulk_bookmarks(&mut conn, ben, &[bookmark.id, own.id], BulkAction::Delete).unwrap();
         assert_eq!((changed, deleted), (1, vec![own.id]));
@@ -2051,25 +2048,25 @@ mod tests {
                 .is_empty()
         );
 
-        // Bei Anna ist alles unverändert.
+        // For Anna everything is unchanged.
         let library = load(&conn, anna).unwrap();
         assert_eq!(library.folders.len(), 1);
-        assert_eq!(library.folders[0].name, "Privat");
+        assert_eq!(library.folders[0].name, "Private");
         assert_eq!(library.bookmarks.len(), 1);
         assert!(!library.bookmarks[0].favorite);
     }
 
     #[test]
-    fn import_nur_im_eigenen_bereich() {
+    fn import_only_into_own_space() {
         let mut conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
-        create_bookmark(&conn, anna, "https://beide.example", None, Place::default()).unwrap();
-        create_folder(&conn, anna, "Ordner", Place::default()).unwrap();
+        create_bookmark(&conn, anna, "https://both.example", None, Place::default()).unwrap();
+        create_folder(&conn, anna, "Folder", Place::default()).unwrap();
         let file =
-            "<DL><DT><H3>Ordner</H3><DL><DT><A HREF=\"https://beide.example\">x</A></DL></DL>";
+            "<DL><DT><H3>Folder</H3><DL><DT><A HREF=\"https://both.example\">x</A></DL></DL>";
         let (root, dropped) = crate::netscape::parse(file).unwrap();
-        // Annas gleiche URL und gleichnamiger Ordner zählen für Ben nicht.
+        // Anna's identical URL and folder with the same name do not count for Ben.
         let result = import(&mut conn, ben, &root, dropped).unwrap();
         assert_eq!(
             (result.folders, result.bookmarks, result.duplicates),
@@ -2082,21 +2079,21 @@ mod tests {
     }
 
     #[test]
-    fn gruppen_bereich_und_verschieben() {
+    fn group_space_and_moving() {
         let mut conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
-        let group = crate::groups::create(&conn, anna, "Familie").unwrap();
+        let group = crate::groups::create(&conn, anna, "Family").unwrap();
         crate::groups::invite(&conn, anna, group.id, "ben").unwrap();
         crate::groups::accept(&conn, ben, group.id).unwrap();
 
-        // Anna legt in der Gruppe an, Ben sieht und ändert es.
-        let shared = create_folder(&conn, anna, "Reisen", in_group(group.id, None)).unwrap();
+        // Anna creates in the group, Ben sees and changes it.
+        let shared = create_folder(&conn, anna, "Travel", in_group(group.id, None)).unwrap();
         assert_eq!(shared.group_id, Some(group.id));
         let link = create_bookmark(
             &conn,
             anna,
-            "https://reise.example",
+            "https://trip.example",
             None,
             in_group(group.id, None),
         )
@@ -2111,7 +2108,7 @@ mod tests {
             load(&conn, anna).unwrap().bookmarks[0].folder_id,
             Some(shared.id)
         );
-        // Ordner der Gruppe mit falscher Gruppen-ID: abgelehnt.
+        // Group folder with a wrong group ID: rejected.
         let mixed = Place {
             folder_id: Some(shared.id),
             group_id: Some(group.id + 1),
@@ -2121,7 +2118,7 @@ mod tests {
             Err(LibraryError::Invalid(_))
         ));
 
-        // Favoriten gelten pro Benutzer.
+        // Favorites are per user.
         let favorite = BookmarkUpdate {
             favorite: Some(true),
             ..Default::default()
@@ -2130,13 +2127,13 @@ mod tests {
         assert!(get_bookmark(&conn, ben, link.id).unwrap().favorite);
         assert!(!get_bookmark(&conn, anna, link.id).unwrap().favorite);
 
-        // Annas eigener Ordner mit Unterordner und Bookmark wandert in die Gruppe.
-        let own = create_folder(&conn, anna, "Eigen", Place::default()).unwrap();
-        let sub = create_folder(&conn, anna, "Unter", Place::folder(Some(own.id))).unwrap();
+        // Anna's own folder with subfolder and bookmark moves into the group.
+        let own = create_folder(&conn, anna, "Own", Place::default()).unwrap();
+        let sub = create_folder(&conn, anna, "Sub", Place::folder(Some(own.id))).unwrap();
         let own_link = create_bookmark(
             &conn,
             anna,
-            "https://eigen.example",
+            "https://own.example",
             None,
             Place::folder(Some(sub.id)),
         )
@@ -2156,7 +2153,7 @@ mod tests {
             Some(group.id)
         );
 
-        // Ben holt das Bookmark zu sich: Anna sieht es nicht mehr.
+        // Ben takes the bookmark to himself: Anna no longer sees it.
         let to_ben = BookmarkUpdate {
             place: Some(Place::default()),
             ..Default::default()
@@ -2166,7 +2163,7 @@ mod tests {
             get_bookmark(&conn, anna, own_link.id),
             Err(LibraryError::NotFound)
         );
-        // Bens Favorit am Gruppen-Bookmark bleibt, wenn es Ben weiterhin gehört.
+        // Ben's favorite on the group bookmark stays if it still belongs to Ben.
         let to_ben = BulkAction::Move(Place::default());
         bulk_bookmarks(&mut conn, ben, &[link.id], to_ben).unwrap();
         assert!(get_bookmark(&conn, ben, link.id).unwrap().favorite);
@@ -2175,14 +2172,14 @@ mod tests {
             Err(LibraryError::NotFound)
         );
 
-        // Zusammenführen nur innerhalb eines Bereichs.
-        let anna_own = create_folder(&conn, anna, "Noch eigen", Place::default()).unwrap();
+        // Merging only within one space.
+        let anna_own = create_folder(&conn, anna, "Still own", Place::default()).unwrap();
         assert!(matches!(
             merge_folders(&mut conn, anna, shared.id, &[anna_own.id]),
             Err(LibraryError::Invalid(_))
         ));
 
-        // Sortieren der Gruppenebene mit einem Ordner aus Annas Bereich holt ihn in die Gruppe.
+        // Sorting the group level with a folder from Anna's space pulls it into the group.
         order_folders(
             &mut conn,
             anna,
@@ -2197,6 +2194,6 @@ mod tests {
             .filter(|f| f.group_id == Some(group.id) && f.parent_id.is_none())
             .map(|f| f.name)
             .collect();
-        assert_eq!(groups_top, ["Noch eigen", "Reisen", "Eigen"]);
+        assert_eq!(groups_top, ["Still own", "Travel", "Own"]);
     }
 }

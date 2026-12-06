@@ -18,7 +18,7 @@
   interface Props {
     tree: Tree;
     bookmarks: Bookmark[];
-    /** Was verschoben wird. */
+    /** What is being moved. */
     kind: "bookmark" | "folder";
     ids: number[];
     onclose: () => void;
@@ -27,7 +27,7 @@
 
   let { tree, bookmarks, kind, ids, onclose, onchanged }: Props = $props();
 
-  // Vorauswahl: der gemeinsame Ort, falls alle am selben liegen.
+  // Preselection: the common place if all are in the same one.
   const initial = ((): Place => {
     const places =
       kind === "bookmark"
@@ -44,7 +44,7 @@
   let busy = $state(false);
   let error = $state("");
 
-  // Ordner nicht in sich selbst oder einen ihrer Unterordner.
+  // Folders not into themselves or one of their subfolders.
   const exclude = $derived.by(() => {
     const result = new Set<number>();
     if (kind === "folder") {
@@ -56,13 +56,13 @@
   const title = $derived(
     ids.length === 1
       ? kind === "bookmark"
-        ? "Bookmark verschieben"
-        : "Ordner verschieben"
-      : `${ids.length} ${kind === "bookmark" ? "Bookmarks" : "Ordner"} verschieben`,
+        ? "Move bookmark"
+        : "Move folder"
+      : `Move ${ids.length} ${kind === "bookmark" ? "bookmarks" : "folders"}`,
   );
 
   function targetName() {
-    return placeName(tree, target, kind === "bookmark" ? "Unsortiert" : "oberste Ebene");
+    return placeName(tree, target, kind === "bookmark" ? "Unsorted" : "top level");
   }
 
   async function submit(event: SubmitEvent) {
@@ -87,7 +87,7 @@
         }
       }
       toasts.show(
-        `${ids.length === 1 ? "Verschoben" : `${ids.length} verschoben`} → ${targetName()}`,
+        `${ids.length === 1 ? "Moved" : `${ids.length} moved`} → ${targetName()}`,
       );
       onchanged();
       onclose();
@@ -106,16 +106,16 @@
       {tree}
       bind:value={target}
       {exclude}
-      label="Nach"
-      noneLabel={kind === "bookmark" ? "Unsortiert" : "Oberste Ebene"}
+      label="To"
+      noneLabel={kind === "bookmark" ? "Unsorted" : "Top level"}
     />
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="actions">
       <!-- svelte-ignore a11y_autofocus -->
-      <button type="submit" disabled={busy} autofocus>Verschieben</button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="submit" disabled={busy} autofocus>Move</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </form>
 </Modal>

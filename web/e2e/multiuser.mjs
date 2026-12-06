@@ -1,5 +1,5 @@
-// End-to-End-Test für Mehrbenutzer und Gruppen. Start über `./run.sh`
-// (bzw. `npm run e2e`), Bildschirmfotos landen im Ordner aus dem ersten Argument.
+// End-to-end test for multiple users and groups. Run via `./run.sh`
+// (or `npm run e2e`), screenshots go to the folder from the first argument.
 
 import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";
@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
 
 const BASE = "http://127.0.0.1:8099";
 const OUT = process.argv[2];
-const PW = "ein-langes-passwort";
+const PW = "a-long-passphrase";
 
 function base32(s) {
   const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -27,39 +27,39 @@ function totp(secret, offset = 0) {
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, "0");
 }
 const check = (cond, msg) => {
-  if (!cond) throw new Error("FEHLER: " + msg);
+  if (!cond) throw new Error("FAILED: " + msg);
   console.log("ok  " + msg);
 };
 
 async function register(page, typed, expected) {
   await page.goto(BASE + "/");
-  await page.getByRole("button", { name: "Konto erstellen" }).click();
-  const name = page.getByLabel("Benutzername");
+  await page.getByRole("button", { name: "Create account" }).click();
+  const name = page.getByLabel("Username");
   await name.pressSequentially(typed);
-  check((await name.inputValue()) === expected, `Benutzername beim Tippen klein: ${typed} → ${expected}`);
-  await page.getByLabel(/^Passwort \(mindestens/).fill(PW);
-  await page.getByLabel("Passwort wiederholen").fill(PW);
-  await page.getByRole("button", { name: "Weiter" }).click();
-  await page.getByRole("img", { name: "QR-Code für die Authenticator-App" }).waitFor();
-  const path = await page.locator("svg[aria-label='QR-Code für die Authenticator-App'] path").getAttribute("d");
-  check(path && path.length > 100, "QR-Code als SVG gezeichnet");
-  await page.getByText("QR-Code lässt sich nicht scannen?").click();
+  check((await name.inputValue()) === expected, `username lowercased while typing: ${typed} → ${expected}`);
+  await page.getByLabel(/^Password \(at least/).fill(PW);
+  await page.getByLabel("Repeat password").fill(PW);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("img", { name: "QR code for the authenticator app" }).waitFor();
+  const path = await page.locator("svg[aria-label='QR code for the authenticator app'] path").getAttribute("d");
+  check(path && path.length > 100, "QR code drawn as SVG");
+  await page.getByText("Can't scan the QR code?").click();
   const secret = (await page.locator("details code").innerText()).replace(/\s/g, "");
-  check(/^[A-Z2-7]{16,}$/.test(secret), "Geheimnis zum Abtippen angezeigt");
-  // Falscher Code zuerst.
-  await page.getByLabel("Code aus der App").fill("000000");
-  await page.getByRole("button", { name: "Konto erstellen" }).click();
+  check(/^[A-Z2-7]{16,}$/.test(secret), "secret shown for manual entry");
+  // Wrong code first.
+  await page.getByLabel("Code from the app").fill("000000");
+  await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("alert").waitFor();
-  check(true, "falscher Code abgewiesen: " + (await page.getByRole("alert").innerText()));
-  await page.getByLabel("Code aus der App").fill(totp(secret));
-  await page.getByRole("button", { name: "Konto erstellen" }).click();
-  await page.getByRole("heading", { name: "Wiederherstellungscodes" }).waitFor();
+  check(true, "wrong code rejected: " + (await page.getByRole("alert").innerText()));
+  await page.getByLabel("Code from the app").fill(totp(secret));
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("heading", { name: "Recovery codes" }).waitFor();
   const codes = await page.locator("ol code").allInnerTexts();
-  check(codes.length >= 8, `${codes.length} Wiederherstellungscodes`);
-  await page.getByLabel("Ich habe die Codes gesichert.").check();
-  await page.getByRole("button", { name: "Weiter" }).click();
+  check(codes.length >= 8, `${codes.length} recovery codes`);
+  await page.getByLabel("I have saved the codes.").check();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.locator(".username", { hasText: expected }).waitFor({ state: "attached" });
-  check(true, `angemeldet als ${expected}`);
+  check(true, `signed in as ${expected}`);
   return { secret, codes };
 }
 
@@ -69,89 +69,89 @@ const ben = await (await browser.newContext({ viewport: { width: 390, height: 84
 const errors = [];
 for (const p of [anna, ben]) {
   p.on("pageerror", (e) => errors.push(e.message));
-  // Absichtlich falsche Eingaben (401/409) sind erwartet, alles andere nicht.
+  // Deliberately wrong input (401/409) is expected, nothing else.
   p.on("console", (m) => m.type() === "error" && !/status of (401|409)/.test(m.text()) && errors.push(m.text()));
 }
 
-// Login-Seite mit Registrierungsknopf
+// Sign-in page with registration button
 await anna.goto(BASE + "/");
 await anna.screenshot({ path: OUT + "/01-login.png" });
 const a = await register(anna, "Anna", "anna");
 await anna.screenshot({ path: OUT + "/02-home.png" });
 
-// Doppelter Name wird abgewiesen
+// A duplicate name is rejected
 const ctx3 = await browser.newContext();
 const eve = await ctx3.newPage();
 await eve.goto(BASE + "/");
-await eve.getByRole("button", { name: "Konto erstellen" }).click();
-await eve.getByLabel("Benutzername").fill("anna");
-await eve.getByLabel(/^Passwort \(mindestens/).fill(PW);
-await eve.getByLabel("Passwort wiederholen").fill(PW);
-await eve.getByRole("button", { name: "Weiter" }).click();
+await eve.getByRole("button", { name: "Create account" }).click();
+await eve.getByLabel("Username").fill("anna");
+await eve.getByLabel(/^Password \(at least/).fill(PW);
+await eve.getByLabel("Repeat password").fill(PW);
+await eve.getByRole("button", { name: "Continue" }).click();
 await eve.getByRole("alert").waitFor();
-check(/vergeben|existiert/i.test(await eve.getByRole("alert").innerText()), "vergebener Name abgewiesen: " + (await eve.getByRole("alert").innerText()));
+check(/taken/i.test(await eve.getByRole("alert").innerText()), "taken name rejected: " + (await eve.getByRole("alert").innerText()));
 
-// Gruppe anlegen
-await anna.getByRole("button", { name: "Neue Gruppe" }).click();
-await anna.getByLabel("Name").fill("Familie");
-await anna.getByRole("button", { name: "Erstellen" }).click();
+// Create a group
+await anna.getByRole("button", { name: "New group" }).click();
+await anna.getByLabel("Name").fill("Family");
+await anna.getByRole("button", { name: "Create" }).click();
 await anna.waitForURL(/\/g\/\d+$/);
 const groupId = Number(anna.url().split("/").pop());
-check(true, `Gruppe erstellt, Ansicht ${anna.url()}`);
+check(true, `group created, view ${anna.url()}`);
 
-// Bookmark in der Gruppe (Unsortiert der Gruppe vorausgewählt)
-await anna.getByRole("button", { name: "Hinzufügen", exact: true }).click();
-await anna.getByLabel("Adresse").fill("https://ferien.example/");
-await anna.getByLabel("Titel").fill("Ferienhaus");
+// Bookmark in the group (the group's unsorted is preselected)
+await anna.getByRole("button", { name: "Add", exact: true }).click();
+await anna.getByLabel("Address").fill("https://holidays.example/");
+await anna.getByLabel("Title").fill("Holiday home");
 const selected = await anna.locator("dialog select").evaluate((s) => s.options[s.selectedIndex].text.trim());
-check(selected === "Familie: Unsortiert", "Vorauswahl im Dialog: " + selected);
+check(selected === "Family: Unsorted", "preselection in the dialog: " + selected);
 await anna.locator("dialog button[type=submit]").click();
-await anna.getByText("Ferienhaus").first().waitFor();
-check(true, "Bookmark in Gruppe gespeichert");
+await anna.getByText("Holiday home").first().waitFor();
+check(true, "bookmark saved in the group");
 
-// Eigener Ordner + eigenes Bookmark
-await anna.getByRole("button", { name: "Neuer Ordner", exact: true }).click();
-await anna.getByLabel("Name").fill("Privat");
+// Personal folder + personal bookmark
+await anna.getByRole("button", { name: "New folder", exact: true }).click();
+await anna.getByLabel("Name").fill("Private");
 await anna.locator("dialog button[type=submit]").click();
-await anna.locator("aside").getByText("Privat").waitFor();
+await anna.locator("aside").getByText("Private").waitFor();
 
-// Ben registrieren (Handy)
+// Register Ben (phone)
 const b = await register(ben, "BEN", "ben");
 await ben.screenshot({ path: OUT + "/03-ben-mobile.png" });
 
-// Einladung: unbekannter Name und Ben, gleiche Rückmeldung
+// Invitation: unknown name and Ben, same feedback
 async function invite(name) {
-  await anna.getByRole("button", { name: "Aktionen für Gruppe Familie" }).first().click();
-  await anna.getByRole("menuitem", { name: "Einladen …" }).click();
-  await anna.getByLabel("Benutzername").fill(name);
-  await anna.getByRole("button", { name: "Einladen", exact: true }).click();
-  const toast = anna.getByText(`Einladung an „${name}“`).last();
+  await anna.getByRole("button", { name: "Actions for group Family" }).first().click();
+  await anna.getByRole("menuitem", { name: "Invite …" }).click();
+  await anna.getByLabel("Username").fill(name);
+  await anna.getByRole("button", { name: "Invite", exact: true }).click();
+  const toast = anna.getByText(`Invitation sent to “${name}”`).last();
   await toast.waitFor();
   return (await toast.innerText()).replace(name, "<name>");
 }
-const t1 = await invite("niemand");
+const t1 = await invite("nobody");
 await anna.waitForTimeout(300);
 const t2 = await invite("ben");
-check(t1 === t2, `gleiche Rückmeldung für unbekannten und bekannten Namen: „${t1}“`);
+check(t1 === t2, `same feedback for unknown and known name: “${t1}”`);
 
-// Ben sieht Einladung im Menü (Handy) und nimmt an
+// Ben sees the invitation in the menu (phone) and accepts
 await ben.reload();
-await ben.getByRole("button", { name: "Menü" }).click();
-await ben.getByText("lädt dich in").waitFor();
-check((await ben.getByText("lädt dich in").innerText()).includes("anna"), "Einladung zeigt Einladende");
-await ben.waitForTimeout(600); await ben.screenshot({ path: OUT + "/04-ben-einladung.png" });
-await ben.getByRole("button", { name: "Annehmen" }).click();
-await ben.getByRole("button", { name: "Aktionen für Gruppe Familie" }).waitFor();
-await ben.locator("#sidebar a[href=\"/alle\"]").click();
-await ben.getByText("Ferienhaus").first().waitFor();
-check(true, "Ben sieht das Gruppen-Bookmark unter Alle");
-check(!(await ben.getByText("Privat").count()), "Ben sieht Annas eigenen Ordner nicht");
+await ben.getByRole("button", { name: "Menu" }).click();
+await ben.getByText("invites you to").waitFor();
+check((await ben.getByText("invites you to").innerText()).includes("anna"), "invitation shows the inviter");
+await ben.waitForTimeout(600); await ben.screenshot({ path: OUT + "/04-ben-invitation.png" });
+await ben.getByRole("button", { name: "Accept" }).click();
+await ben.getByRole("button", { name: "Actions for group Family" }).waitFor();
+await ben.locator("#sidebar a[href=\"/all\"]").click();
+await ben.getByText("Holiday home").first().waitFor();
+check(true, "Ben sees the group bookmark under All");
+check(!(await ben.getByText("Private").count()), "Ben does not see Anna's personal folder");
 
-// Anna: Bookmark aus der Gruppe in den eigenen Ordner ziehen (Desktop-Ziehen)
+// Anna: drag the bookmark from the group into her own folder (desktop drag)
 await anna.goto(BASE + "/g/" + groupId);
-const card = anna.getByText("Ferienhaus").first();
+const card = anna.getByText("Holiday home").first();
 await card.waitFor();
-const target = anna.locator("aside [data-drop]").filter({ hasText: "Privat" }).first();
+const target = anna.locator("aside [data-drop]").filter({ hasText: "Private" }).first();
 const cb = await card.boundingBox();
 const tb = await target.boundingBox();
 await anna.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
@@ -161,121 +161,121 @@ await anna.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 10 });
 await anna.mouse.up();
 await anna.waitForTimeout(800);
 const lib = await anna.evaluate(() => fetch("/api/library").then((r) => r.json()));
-const moved = lib.bookmarks.find((x) => x.title === "Ferienhaus");
-check(moved.group_id === null && moved.folder_id !== null, "per Ziehen aus der Gruppe in eigenen Ordner verschoben");
-// und zurück per Verschieben-Dialog
-await anna.goto(BASE + "/alle");
-await anna.getByText("Ferienhaus").first().click({ button: "right" });
-await anna.getByRole("menuitem", { name: "Verschieben nach …" }).click();
-await anna.locator("dialog select").selectOption({ label: "Familie: Unsortiert" });
+const moved = lib.bookmarks.find((x) => x.title === "Holiday home");
+check(moved.group_id === null && moved.folder_id !== null, "moved from the group into the personal folder by dragging");
+// and back via the move dialog
+await anna.goto(BASE + "/all");
+await anna.getByText("Holiday home").first().click({ button: "right" });
+await anna.getByRole("menuitem", { name: "Move to …" }).click();
+await anna.locator("dialog select").selectOption({ label: "Family: Unsorted" });
 await anna.locator("dialog button[type=submit]").click();
 await anna.waitForTimeout(500);
 const lib2 = await anna.evaluate(() => fetch("/api/library").then((r) => r.json()));
-check(lib2.bookmarks.find((x) => x.title === "Ferienhaus").group_id === groupId, "per Dialog zurück in die Gruppe verschoben");
+check(lib2.bookmarks.find((x) => x.title === "Holiday home").group_id === groupId, "moved back into the group via the dialog");
 
 await ben.reload();
-await ben.getByRole("button", { name: "Menü" }).click();
+await ben.getByRole("button", { name: "Menu" }).click();
 await ben.waitForTimeout(600);
-await ben.screenshot({ path: OUT + "/04b-ben-gruppe.png" });
-// Ben verlässt: normale Meldung
+await ben.screenshot({ path: OUT + "/04b-ben-group.png" });
+// Ben leaves: normal message
 await ben.reload();
-await ben.getByRole("button", { name: "Menü" }).click();
-await ben.getByRole("button", { name: "Aktionen für Gruppe Familie" }).first().click();
-await ben.getByRole("menuitem", { name: "Gruppe verlassen" }).click();
+await ben.getByRole("button", { name: "Menu" }).click();
+await ben.getByRole("button", { name: "Actions for group Family" }).first().click();
+await ben.getByRole("menuitem", { name: "Leave group" }).click();
 const benMsg = await ben.locator("dialog p").first().innerText();
-check(!benMsg.includes("letzte Mitglied"), "Verlassen mit anderen Mitgliedern: " + benMsg.slice(0, 60) + "…");
-await ben.waitForTimeout(300); await ben.screenshot({ path: OUT + "/05-ben-verlassen.png" });
-await ben.getByRole("button", { name: "Verlassen", exact: true }).click();
+check(!benMsg.includes("last member"), "leaving with other members: " + benMsg.slice(0, 60) + "…");
+await ben.waitForTimeout(300); await ben.screenshot({ path: OUT + "/05-ben-leave.png" });
+await ben.getByRole("button", { name: "Leave", exact: true }).click();
 await ben.waitForTimeout(500);
-check(!(await ben.getByText("Ferienhaus").count()), "Ben sieht nach dem Verlassen nichts mehr");
+check(!(await ben.getByText("Holiday home").count()), "Ben sees nothing after leaving");
 
-// Konto löschen bei Anna nennt die Gruppe, in der sie letztes Mitglied ist
+// Deleting Anna's account names the group in which she is the last member
 await anna.reload();
-await anna.getByRole("button", { name: /^Konto: / }).click();
-await anna.getByRole("button", { name: "Konto löschen" }).click();
+await anna.getByRole("button", { name: /^Account: / }).click();
+await anna.getByRole("button", { name: "Delete account" }).click();
 const warn = await anna.locator("dialog .warning").innerText();
-check(warn.includes("Familie"), "Konto-löschen-Dialog nennt mitgelöschte Gruppe");
-await anna.screenshot({ path: OUT + "/06-konto-loeschen.png" });
-await anna.getByRole("button", { name: "Zurück" }).click();
+check(warn.includes("Family"), "delete-account dialog names the group deleted with it");
+await anna.screenshot({ path: OUT + "/06-delete-account.png" });
+await anna.getByRole("button", { name: "Back" }).click();
 
-// Benutzername ändern (mit Wiederherstellungscode)
-await anna.getByRole("button", { name: "Benutzername ändern" }).click();
-const nameInput = anna.getByLabel("Neuer Benutzername");
+// Change the username (with a recovery code)
+await anna.getByRole("button", { name: "Change username" }).click();
+const nameInput = anna.getByLabel("New username");
 await nameInput.fill("");
 await nameInput.pressSequentially("Anna.M");
-check((await nameInput.inputValue()) === "anna.m", "neuer Name beim Tippen klein");
-await anna.getByLabel("Aktuelles Passwort").fill(PW);
-await anna.getByLabel("Code aus der App oder Wiederherstellungscode").fill(a.codes[0]);
-await anna.getByRole("button", { name: "Ändern" }).click();
+check((await nameInput.inputValue()) === "anna.m", "new name lowercased while typing");
+await anna.getByLabel("Current password").fill(PW);
+await anna.getByLabel("Code from the app or recovery code").fill(a.codes[0]);
+await anna.getByRole("button", { name: "Change" }).click();
 await anna.locator(".username", { hasText: "anna.m" }).waitFor();
-check(true, "Benutzername geändert");
+check(true, "username changed");
 
-// Anna verlässt als Letzte: Warnung
-await anna.getByRole("button", { name: "Aktionen für Gruppe Familie" }).first().click();
-await anna.getByRole("menuitem", { name: "Gruppe verlassen" }).click();
+// Anna leaves as the last one: warning
+await anna.getByRole("button", { name: "Actions for group Family" }).first().click();
+await anna.getByRole("menuitem", { name: "Leave group" }).click();
 const lastMsg = await anna.locator("dialog p").first().innerText();
-check(lastMsg === "Du bist das letzte Mitglied. Die Gruppe und alle ihre Ordner und Links werden endgültig gelöscht.", "Warnung beim letzten Mitglied");
-await anna.getByRole("button", { name: "Verlassen und löschen" }).click();
+check(lastMsg === "You are the last member. The group and all its folders and links will be permanently deleted.", "warning for the last member");
+await anna.getByRole("button", { name: "Leave and delete" }).click();
 await anna.waitForTimeout(500);
 const lib3 = await anna.evaluate(() => fetch("/api/library").then((r) => r.json()));
-check(lib3.groups.length === 0 && !lib3.bookmarks.some((x) => x.title === "Ferienhaus"), "Gruppe samt Links gelöscht");
+check(lib3.groups.length === 0 && !lib3.bookmarks.some((x) => x.title === "Holiday home"), "group deleted including its links");
 
-// Passwort ändern
-await anna.getByRole("button", { name: /^Konto: / }).click();
-await anna.getByRole("button", { name: "Passwort ändern" }).click();
-await anna.getByLabel(/^Neues Passwort \(mindestens/).fill("noch-ein-langes-pw");
-await anna.getByLabel("Neues Passwort wiederholen").fill("noch-ein-langes-pw");
-await anna.getByLabel("Aktuelles Passwort").fill(PW);
-await anna.getByLabel("Code aus der App oder Wiederherstellungscode").fill(a.codes[1]);
-await anna.getByRole("button", { name: "Passwort ändern" }).click();
-await anna.getByText("Passwort geändert. Andere Geräte sind abgemeldet.").waitFor();
-check(true, "Passwort geändert");
+// Change the password
+await anna.getByRole("button", { name: /^Account: / }).click();
+await anna.getByRole("button", { name: "Change password" }).click();
+await anna.getByLabel(/^New password \(at least/).fill("another-long-passphrase");
+await anna.getByLabel("Repeat new password").fill("another-long-passphrase");
+await anna.getByLabel("Current password").fill(PW);
+await anna.getByLabel("Code from the app or recovery code").fill(a.codes[1]);
+await anna.getByRole("button", { name: "Change password" }).click();
+await anna.getByText("Password changed. Other devices have been signed out.").waitFor();
+check(true, "password changed");
 
-// Zwei-Faktor neu einrichten
-await anna.getByRole("button", { name: /^Konto: / }).click();
-await anna.getByRole("button", { name: "Zwei-Faktor neu einrichten" }).click();
-await anna.getByLabel("Aktuelles Passwort").fill("noch-ein-langes-pw");
-await anna.getByLabel("Code aus der App oder Wiederherstellungscode").fill(a.codes[2]);
-await anna.getByRole("button", { name: "Weiter" }).click();
-await anna.getByText("QR-Code lässt sich nicht scannen?").click();
+// Set up two-factor again
+await anna.getByRole("button", { name: /^Account: / }).click();
+await anna.getByRole("button", { name: "Set up two-factor again" }).click();
+await anna.getByLabel("Current password").fill("another-long-passphrase");
+await anna.getByLabel("Code from the app or recovery code").fill(a.codes[2]);
+await anna.getByRole("button", { name: "Continue" }).click();
+await anna.getByText("Can't scan the QR code?").click();
 const newSecret = (await anna.locator("details code").innerText()).replace(/\s/g, "");
-check(newSecret !== a.secret, "neues Geheimnis");
-await anna.getByLabel("Code aus der App (neuer Eintrag)").fill(totp(newSecret));
-await anna.getByRole("button", { name: "Bestätigen" }).click();
+check(newSecret !== a.secret, "new secret");
+await anna.getByLabel("Code from the app (new entry)").fill(totp(newSecret));
+await anna.getByRole("button", { name: "Confirm" }).click();
 await anna.locator("dialog ol code").first().waitFor();
 const newCodes = await anna.locator("dialog ol code").allInnerTexts();
-check(newCodes.length >= 8 && !newCodes.includes(a.codes[3]), "neue Wiederherstellungscodes im Dialog");
-await anna.screenshot({ path: OUT + "/07-neue-codes.png" });
-await anna.getByLabel("Ich habe die Codes gesichert.").check();
-await anna.locator("dialog").getByRole("button", { name: "Weiter" }).click();
+check(newCodes.length >= 8 && !newCodes.includes(a.codes[3]), "new recovery codes in the dialog");
+await anna.screenshot({ path: OUT + "/07-new-codes.png" });
+await anna.getByLabel("I have saved the codes.").check();
+await anna.locator("dialog").getByRole("button", { name: "Continue" }).click();
 
-// Abmelden, alter Code gilt nicht mehr, neuer schon
-await anna.getByRole("button", { name: "Abmelden" }).click();
-await anna.getByLabel("Benutzername").fill("ANNA.M");
-check((await anna.getByLabel("Benutzername").inputValue()) === "anna.m", "Login-Feld klein");
-await anna.getByLabel("Passwort").fill("noch-ein-langes-pw");
-await anna.getByLabel(/Code aus der App/).fill(a.codes[3]);
-await anna.getByRole("button", { name: "Anmelden" }).click();
+// Sign out, the old code no longer works, the new one does
+await anna.getByRole("button", { name: "Sign out" }).click();
+await anna.getByLabel("Username").fill("ANNA.M");
+check((await anna.getByLabel("Username").inputValue()) === "anna.m", "sign-in field lowercased");
+await anna.getByLabel("Password").fill("another-long-passphrase");
+await anna.getByLabel(/Code from the app/).fill(a.codes[3]);
+await anna.getByRole("button", { name: "Sign in" }).click();
 await anna.getByRole("alert").waitFor();
-check(true, "alter Wiederherstellungscode gilt nicht mehr");
+check(true, "old recovery code no longer works");
 await anna.waitForTimeout(1500);
-await anna.getByLabel("Passwort").fill("noch-ein-langes-pw");
-await anna.getByLabel(/Code aus der App/).fill(newCodes[0]);
-await anna.getByRole("button", { name: "Anmelden" }).click();
+await anna.getByLabel("Password").fill("another-long-passphrase");
+await anna.getByLabel(/Code from the app/).fill(newCodes[0]);
+await anna.getByRole("button", { name: "Sign in" }).click();
 await anna.locator(".username", { hasText: "anna.m" }).waitFor({ timeout: 15000 });
-check(true, "Anmeldung mit neuem Wiederherstellungscode");
+check(true, "sign-in with a new recovery code");
 
-// Konto löschen (Ben)
+// Delete the account (Ben)
 await ben.reload();
-await ben.getByRole("button", { name: "Menü" }).click();
-await ben.getByRole("button", { name: /^Konto: / }).click();
-await ben.getByRole("button", { name: "Konto löschen" }).click();
-check(!(await ben.locator("dialog .warning").count()), "keine Gruppenwarnung ohne Gruppen");
-await ben.getByLabel("Aktuelles Passwort").fill(PW);
-await ben.getByLabel("Code aus der App oder Wiederherstellungscode").fill(b.codes[0]);
-await ben.getByRole("button", { name: "Konto endgültig löschen" }).click();
-await ben.getByRole("button", { name: "Anmelden" }).waitFor();
-check(true, "Konto gelöscht, zurück zur Anmeldung");
+await ben.getByRole("button", { name: "Menu" }).click();
+await ben.getByRole("button", { name: /^Account: / }).click();
+await ben.getByRole("button", { name: "Delete account" }).click();
+check(!(await ben.locator("dialog .warning").count()), "no group warning without groups");
+await ben.getByLabel("Current password").fill(PW);
+await ben.getByLabel("Code from the app or recovery code").fill(b.codes[0]);
+await ben.getByRole("button", { name: "Delete account permanently" }).click();
+await ben.getByRole("button", { name: "Sign in" }).waitFor();
+check(true, "account deleted, back to sign-in");
 
-check(errors.length === 0, "keine Fehler in der Browser-Konsole " + JSON.stringify(errors));
+check(errors.length === 0, "no errors in the browser console " + JSON.stringify(errors));
 await browser.close();

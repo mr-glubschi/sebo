@@ -8,7 +8,7 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    // Beim Entwickeln: API-Aufrufe an das laufende Rust-Backend weiterreichen.
+    // During development: forward API calls to the running Rust backend.
     proxy: {
       "/api": "http://127.0.0.1:8080",
       "/healthz": "http://127.0.0.1:8080",

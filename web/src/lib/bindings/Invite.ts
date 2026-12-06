@@ -2,6 +2,6 @@
 
 export type Invite = { group_id: number, group_name: string, 
 /**
- * Wer eingeladen hat (`None`, wenn dieses Konto inzwischen gelöscht ist).
+ * Who invited (`None` if that account has since been deleted).
  */
 invited_by: string | null, created_at: number, };

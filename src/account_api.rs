@@ -1,7 +1,7 @@
-//! Eigenes Konto: Benutzername, Passwort, TOTP und Löschen. Jede Änderung
-//! verlangt Passwort und Code (TOTP oder Wiederherstellungscode), damit eine
-//! gestohlene Sitzung allein nicht reicht. Es gibt keine Verwaltung anderer
-//! Benutzer über die Weboberfläche (nur über die CLI im Container).
+//! Own account: username, password, TOTP and deletion. Every change
+//! requires the password and a code (TOTP or recovery code), so a stolen
+//! session alone is not enough. There is no management of other users in
+//! the web interface (only via the CLI in the container).
 
 use std::time::Instant;
 
@@ -43,7 +43,7 @@ async fn username_of(state: &AppState, user: i64) -> Result<String, ApiError> {
         .username)
 }
 
-/// Bestätigung mit Passwort und Code des angemeldeten Benutzers.
+/// Confirmation with password and code of the signed-in user.
 #[derive(Deserialize)]
 struct Confirmation {
     password: String,
@@ -64,7 +64,7 @@ async fn confirm(
     };
     let verified = verify_credentials(state, ip, credentials, false).await?;
     if verified.user_id != user {
-        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Nicht angemeldet"));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Not signed in"));
     }
     Ok(())
 }
@@ -92,13 +92,13 @@ async fn change_username(
     Json(input): Json<ChangeUsername>,
 ) -> Result<Json<users::UserInfo>, ApiError> {
     if input.username.len() > 256 {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Eingabe zu lang"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Input too long"));
     }
-    // Erst das Format prüfen, damit kein Code für eine ungültige Eingabe verbraucht wird.
+    // Check the format first so no code is used up for invalid input.
     let username = users::validate_username(&input.username)?;
     confirm(&state, &ip, user, input.confirmation).await?;
     let info = run_db(&state, move |conn| users::rename(conn, user, &username)).await?;
-    tracing::info!("Benutzername geändert in {}", info.username);
+    tracing::info!("Username changed to {}", info.username);
     Ok(Json(info))
 }
 
@@ -109,7 +109,7 @@ struct ChangePassword {
     confirmation: Confirmation,
 }
 
-/// Neues Passwort. Alle anderen Sitzungen werden abgemeldet.
+/// New password. All other sessions are signed out.
 async fn change_password(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -134,12 +134,12 @@ async fn change_password(
         Ok::<_, users::UserError>(())
     })
     .await?;
-    tracing::info!("Passwort geändert, andere Sitzungen abgemeldet");
+    tracing::info!("Password changed, other sessions signed out");
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// TOTP neu einrichten, Schritt 1: neues Geheimnis anzeigen. Das alte gilt,
-/// bis das neue mit einem Code bestätigt ist.
+/// Set up TOTP again, step 1: show a new secret. The old one stays valid
+/// until the new one is confirmed with a code.
 async fn start_totp(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -168,9 +168,9 @@ struct RecoveryCodes {
     recovery_codes: Vec<String>,
 }
 
-/// TOTP neu einrichten, Schritt 2: Code aus der App mit dem neuen Geheimnis
-/// bestätigen. Danach gelten nur noch das neue Geheimnis und neue
-/// Wiederherstellungscodes; andere Sitzungen werden abgemeldet.
+/// Set up TOTP again, step 2: confirm a code from the app with the new
+/// secret. After that only the new secret and new recovery codes are valid;
+/// other sessions are signed out.
 async fn confirm_totp(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -178,7 +178,7 @@ async fn confirm_totp(
     Json(input): Json<ConfirmTotp>,
 ) -> Result<Json<RecoveryCodes>, ApiError> {
     if input.code.len() > 64 {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Eingabe zu lang"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Input too long"));
     }
     let username = username_of(&state, user).await?;
     let change = state
@@ -189,16 +189,13 @@ async fn confirm_totp(
         .ok_or_else(|| {
             ApiError::new(
                 StatusCode::BAD_REQUEST,
-                "Die Einrichtung ist abgelaufen. Bitte neu beginnen.",
+                "The setup has expired. Please start again.",
             )
         })?;
     let Some(step) =
         two_factor::check_new_secret(&change.secret, &username, &input.code, two_factor::now())
     else {
-        return Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "Der Code ist falsch",
-        ));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "The code is wrong"));
     };
     state.pending.lock().await.remove_totp(user);
     let https = is_https(&headers, state.config.trust_proxy);
@@ -211,12 +208,12 @@ async fn confirm_totp(
         Ok::<_, users::UserError>(codes)
     })
     .await?;
-    tracing::info!("Zwei-Faktor-Authentifizierung für {username} neu eingerichtet");
+    tracing::info!("Two-factor authentication set up again for {username}");
     Ok(Json(RecoveryCodes { recovery_codes }))
 }
 
-/// Konto mit allen eigenen Daten löschen. Gruppen, deren letztes Mitglied
-/// der Benutzer ist, werden mitgelöscht.
+/// Delete the account with all its own data. Groups in which the user is
+/// the last member are deleted too.
 async fn delete_account(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -228,7 +225,7 @@ async fn delete_account(
     let deleted = run_db(&state, move |conn| users::delete(conn, user)).await?;
     remove_image_files(&state.images_dir, &deleted);
     state.pending.lock().await.remove_totp(user);
-    tracing::info!("Ein Konto wurde gelöscht");
+    tracing::info!("An account was deleted");
     let mut response = StatusCode::NO_CONTENT.into_response();
     clear_session_cookies(&mut response, is_https(&headers, state.config.trust_proxy));
     Ok(response)
@@ -262,7 +259,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn nur_angemeldet() {
+    async fn signed_in_only() {
         let state = test_state().await;
         for path in [
             "/api/account/username",
@@ -277,13 +274,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn benutzernamen_aendern() {
+    async fn changing_the_username() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         add_user(&state, "ben", true).await;
         let cookie = cookie_for(&state, anna).await;
 
-        // Ohne richtigen Code bzw. mit falschem Passwort: nichts passiert.
+        // Without the right code or with a wrong password: nothing happens.
         let (status, _) = post(
             &state,
             "/api/account/username",
@@ -297,11 +294,11 @@ mod tests {
             &state,
             "/api/account/username",
             &cookie,
-            json!({ "username": "anni", "password": "falsches-passwort", "code": code }),
+            json!({ "username": "anni", "password": "wrong-password", "code": code }),
         )
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        // Vergeben oder ungültig.
+        // Taken or invalid.
         let code = fresh_code(&state, anna).await;
         let (status, _) = post(
             &state,
@@ -330,7 +327,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["username"], "anni");
-        // Anmelden geht mit dem neuen Namen, nicht mehr mit dem alten.
+        // Signing in works with the new name, no longer with the old one.
         let code = fresh_code(&state, anna).await;
         assert_eq!(
             login(&state, "anna", PASSWORD, &code).await.0,
@@ -344,21 +341,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn passwort_aendern_meldet_andere_ab() {
+    async fn change_password_signs_out_others() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let ben = add_user(&state, "ben", true).await;
         let current = cookie_for(&state, anna).await;
         let other = cookie_for(&state, anna).await;
         let bens = cookie_for(&state, ben).await;
-        const NEW: &str = "ganz-neues-passwort";
+        const NEW: &str = "a-brand-new-password";
 
         let code = fresh_code(&state, anna).await;
         let (status, _) = post(
             &state,
             "/api/account/password",
             &current,
-            json!({ "new_password": "kurz", "password": PASSWORD, "code": code }),
+            json!({ "new_password": "short", "password": PASSWORD, "code": code }),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -366,7 +363,7 @@ mod tests {
             &state,
             "/api/account/password",
             &current,
-            json!({ "new_password": NEW, "password": "falsches-passwort", "code": code }),
+            json!({ "new_password": NEW, "password": "wrong-password", "code": code }),
         )
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -380,9 +377,9 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        assert!(valid(&state, &current).await, "aktuelle Sitzung bleibt");
-        assert!(!valid(&state, &other).await, "andere Sitzung abgemeldet");
-        assert!(valid(&state, &bens).await, "andere Benutzer unberührt");
+        assert!(valid(&state, &current).await, "current session stays");
+        assert!(!valid(&state, &other).await, "other session signed out");
+        assert!(valid(&state, &bens).await, "other users untouched");
 
         let code = fresh_code(&state, anna).await;
         assert_eq!(
@@ -391,7 +388,7 @@ mod tests {
         );
         let code = fresh_code(&state, anna).await;
         assert_eq!(login(&state, "anna", NEW, &code).await.0, StatusCode::OK);
-        // Im Speicher steht nur der Hash.
+        // Only the hash is stored.
         let stored: String = state
             .db
             .call(move |c| {
@@ -407,13 +404,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn totp_neu_einrichten() {
+    async fn set_up_totp_again() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let current = cookie_for(&state, anna).await;
         let other = cookie_for(&state, anna).await;
 
-        // Bestätigen ohne Start: abgelehnt.
+        // Confirming without a start: rejected.
         let (status, _) = post(
             &state,
             "/api/account/totp/confirm",
@@ -422,7 +419,7 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        // Start braucht Passwort und Code.
+        // The start needs password and code.
         let (status, _) = post(
             &state,
             "/api/account/totp",
@@ -444,7 +441,7 @@ mod tests {
         let secret = setup["secret"].as_str().unwrap().to_string();
         assert!(setup["qr"]["modules"].as_str().unwrap().len() > 100);
 
-        // Bis zur Bestätigung gilt das alte Geheimnis weiter.
+        // Until confirmation the old secret stays valid.
         let still_old = fresh_code(&state, anna).await;
         assert_eq!(still_old, old_code);
         let new_code = two_factor::code_for(&secret, "anna", two_factor::now());
@@ -475,7 +472,7 @@ mod tests {
         assert!(valid(&state, &current).await);
         assert!(!valid(&state, &other).await);
 
-        // Altes Geheimnis gilt nicht mehr, das neue schon (nächster Schritt).
+        // The old secret no longer works, the new one does (next step).
         if old_code != two_factor::code_for(&secret, "anna", two_factor::now()) {
             assert_eq!(
                 login(&state, "anna", PASSWORD, &old_code).await.0,
@@ -487,13 +484,13 @@ mod tests {
             login(&state, "anna", PASSWORD, &next).await.0,
             StatusCode::OK
         );
-        // Neue Wiederherstellungscodes funktionieren.
+        // New recovery codes work.
         let (status, _, _) = login(&state, "anna", PASSWORD, recovery[0].as_str().unwrap()).await;
         assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]
-    async fn konto_loeschen() {
+    async fn deleting_the_account() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let ben = add_user(&state, "ben", true).await;
@@ -509,14 +506,8 @@ mod tests {
         let own_id = own["id"].as_i64().unwrap();
         let image = crate::library::image_path(&state.images_dir, own_id);
         std::fs::write(&image, b"x").unwrap();
-        let (_, alone) = post(&state, "/api/groups", &cookie, json!({ "name": "Allein" })).await;
-        let (_, shared) = post(
-            &state,
-            "/api/groups",
-            &cookie,
-            json!({ "name": "Gemeinsam" }),
-        )
-        .await;
+        let (_, alone) = post(&state, "/api/groups", &cookie, json!({ "name": "Alone" })).await;
+        let (_, shared) = post(&state, "/api/groups", &cookie, json!({ "name": "Shared" })).await;
         let shared_id = shared["id"].as_i64().unwrap();
         post(
             &state,
@@ -533,7 +524,7 @@ mod tests {
         )
         .await;
 
-        // Falscher Code: nichts gelöscht.
+        // Wrong code: nothing deleted.
         let (status, _) = post(
             &state,
             "/api/account/delete",
@@ -565,10 +556,10 @@ mod tests {
                 .contains("Max-Age=0")
         );
         assert!(!valid(&state, &cookie).await);
-        assert!(!image.exists(), "Bilddateien gelöscht");
+        assert!(!image.exists(), "image files deleted");
         let code = fresh_code(&state, ben).await;
         let _ = code;
-        // Konto weg, Anmelden unmöglich.
+        // Account gone, signing in impossible.
         let exists = state
             .db
             .call(|c| crate::users::find_id(c, "anna"))
@@ -576,7 +567,7 @@ mod tests {
             .unwrap();
         assert_eq!(exists, None);
 
-        // Ben behält die gemeinsame Gruppe, die Gruppe „Allein“ ist weg.
+        // Ben keeps the shared group, the group "Alone" is gone.
         let (_, _, library) = send(
             &state,
             json_request("GET", "/api/library", Some(&bens), None),
@@ -603,17 +594,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn wartezeit_gilt_auch_fuer_kontoaktionen() {
+    async fn delay_also_applies_to_account_actions() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let cookie = cookie_for(&state, anna).await;
-        // Mit gestohlener Sitzung das Passwort durchprobieren: wird gebremst.
+        // Trying passwords with a stolen session: slowed down.
         for _ in 0..4 {
             let (status, _) = post(
                 &state,
                 "/api/account/delete",
                 &cookie,
-                json!({ "password": "geraten-passwort", "code": "123456" }),
+                json!({ "password": "guessed-password", "code": "123456" }),
             )
             .await;
             assert_eq!(status, StatusCode::UNAUTHORIZED);

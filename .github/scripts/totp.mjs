@@ -1,4 +1,4 @@
-// Berechnet den aktuellen TOTP-Code aus einer otpauth://-URL (nur für den Rauchtest).
+// Computes the current TOTP code from an otpauth:// URL (smoke test only).
 import crypto from "node:crypto";
 
 const url = new URL(process.argv[2]);

@@ -19,7 +19,7 @@ export class ApiError extends Error {
 
 let unauthorizedHandler: (() => void) | undefined;
 
-/** Wird aufgerufen, wenn die Sitzung abgelaufen ist (401 außerhalb des Logins). */
+/** Called when the session has expired (401 outside the login). */
 export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;
 }
@@ -39,22 +39,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 async function fail(response: Response, path: string): Promise<never> {
-  let message = `Fehler ${response.status}`;
+  let message = `Error ${response.status}`;
   let retryAfter: number | undefined;
   try {
     const data = (await response.json()) as { error?: string; retry_after?: number };
     if (data.error) message = data.error;
     retryAfter = data.retry_after;
   } catch {
-    // Antwort ohne JSON
+    // Response without JSON
   }
   if (response.status === 401 && !path.startsWith("/auth/")) unauthorizedHandler?.();
   throw new ApiError(message, response.status, retryAfter);
 }
 
 /**
- * Lädt die Bibliothek. Mit dem ETag des letzten Stands antwortet der Server
- * bei unveränderten Daten nur mit 304; dann kommt `null` zurück.
+ * Loads the library. With the ETag of the last state the server answers
+ * with only 304 for unchanged data; then `null` is returned.
  */
 async function loadLibrary(etag?: string): Promise<{ library: Library; etag?: string } | null> {
   const response = await fetch("/api/library", {
@@ -68,32 +68,32 @@ async function loadLibrary(etag?: string): Promise<{ library: Library; etag?: st
   };
 }
 
-/** Fehlermeldung für die Anzeige. */
+/** Error message for display. */
 export function errorText(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Server nicht erreichbar";
+  return error instanceof ApiError ? error.message : "Server not reachable";
 }
 
 export interface AuthStatus {
   authenticated: boolean;
-  /** Können sich neue Benutzer selbst ein Konto erstellen? */
+  /** Can new users create an account themselves? */
   registration: boolean;
   username?: string;
 }
 
-/** Bestätigung heikler Kontoaktionen mit Passwort und Code. */
+/** Confirmation of sensitive account actions with password and code. */
 export interface Confirmation {
   password: string;
   code: string;
 }
 
 export interface Registration extends TotpSetup {
-  /** Für die Bestätigung, läuft nach 15 Minuten ab. */
+  /** For the confirmation, expires after 15 minutes. */
   token: string;
 }
 
 /**
- * Ort in der Bibliothek: ein Ordner, sonst „Unsortiert“ der Gruppe
- * (`group_id`) oder das eigene „Unsortiert“ (beides `null`).
+ * Place in the library: a folder, otherwise "Unsorted" of the group
+ * (`group_id`) or the own "Unsorted" (both `null`).
  */
 export interface Place {
   folder_id: number | null;
@@ -105,7 +105,7 @@ function parentFields(place: Place) {
   return { parent_id: folder_id, group_id };
 }
 
-/** `group_id` nur mitschicken, wenn kein Ordner angegeben ist. */
+/** Only send `group_id` if no folder is given. */
 function placeFields(place: Place): Place {
   return {
     folder_id: place.folder_id,
@@ -125,7 +125,7 @@ export interface NewBookmark {
 
 export interface BookmarkChanges {
   url?: string;
-  /** Leer = Titel wieder automatisch von der Seite übernehmen. */
+  /** Empty = take the title from the page automatically again. */
   title?: string;
   place?: Place;
   favorite?: boolean;
@@ -133,11 +133,11 @@ export interface BookmarkChanges {
 
 export interface FolderChanges {
   name?: string;
-  /** Neuer übergeordneter Ordner; `folder_id: null` = oberste Ebene des Bereichs. */
+  /** New parent folder; `folder_id: null` = top level of the space. */
   parent?: Place;
-  /** `null` = Standard-Symbol. */
+  /** `null` = default icon. */
   icon?: string | null;
-  /** `null` = Akzentfarbe. */
+  /** `null` = accent color. */
   color?: string | null;
 }
 
@@ -147,7 +147,7 @@ export type BulkAction =
   | { action: "favorite" }
   | { action: "unfavorite" };
 
-/** `move`: Inhalt in den übergeordneten Ordner, `delete`: mitlöschen. */
+/** `move`: content into the parent folder, `delete`: delete it too. */
 export type DeleteContents = "move" | "delete";
 
 export const api = {
@@ -174,7 +174,7 @@ export const api = {
 
   createGroup: (name: string) => request<GroupInfo>("POST", "/groups", { name }),
   renameGroup: (id: number, name: string) => request<GroupInfo>("PATCH", `/groups/${id}`, { name }),
-  /** Antwortet immer gleich, ob es den Namen gibt oder nicht. */
+  /** Always responds the same, whether the name exists or not. */
   invite: (id: number, username: string) =>
     request<void>("POST", `/groups/${id}/invite`, { username }),
   acceptInvite: (id: number) => request<GroupInfo>("POST", `/groups/${id}/accept`),
@@ -198,7 +198,7 @@ export const api = {
     request<void>("DELETE", `/folders/${id}?contents=${contents}`),
   deleteFolders: (ids: number[], contents: DeleteContents) =>
     request<void>("POST", "/folders/bulk-delete", { ids, contents }),
-  /** Reihenfolge einer Ebene; Ordner aus anderen Ebenen werden dorthin verschoben. */
+  /** Order of a level; folders from other levels are moved there. */
   orderFolders: (parent: Place, ids: number[]) =>
     request<void>("POST", "/folders/order", { ...parentFields(parent), ids }),
   mergeFolders: (target: number, sources: number[]) =>

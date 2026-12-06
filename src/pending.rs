@@ -1,7 +1,9 @@
-//! Angefangene, noch nicht bestätigte Vorgänge: Registrierungen und
-//! TOTP-Wechsel. Nur im Speicher; nach einem Neustart oder nach
-//! `PENDING_TTL` sind sie verfallen. Ein Konto entsteht erst, wenn der erste
-//! Code aus der Authenticator-App bestätigt ist.
+//! Started but unconfirmed operations: registrations and TOTP changes.
+//! In memory only; they expire after a restart or after `PENDING_TTL`.
+//! An account is only created once the first code from the
+//! authenticator app has been confirmed.
+//! Open registrations do not reserve the username: an abandoned one must not
+//! block the name. Uniqueness is enforced by the database on confirmation.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -11,13 +13,13 @@ use std::{
 use crate::crypto::{hex, random_bytes};
 
 pub const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
-/// Höchstzahl gleichzeitig offener Registrierungen.
+/// Maximum number of open registrations at the same time.
 pub const MAX_REGISTRATIONS: usize = 50;
-/// Höchstzahl begonnener Registrierungen pro `START_WINDOW` (Schutz gegen
-/// Missbrauch und gegen viele teure Passwort-Hashes).
+/// Maximum number of registrations started per `START_WINDOW` (protects against
+/// abuse and against many expensive password hashes).
 pub const MAX_STARTS: usize = 20;
 const START_WINDOW: Duration = Duration::from_secs(10 * 60);
-/// Falsche Codes pro offener Registrierung, danach verfällt sie.
+/// Wrong codes per open registration, after that it expires.
 pub const MAX_CODE_ATTEMPTS: u32 = 5;
 
 #[derive(Debug, Clone)]
@@ -37,7 +39,7 @@ pub struct TotpChange {
 
 #[derive(Debug, PartialEq)]
 pub enum StartError {
-    /// Zu viele Registrierungen in kurzer Zeit.
+    /// Too many registrations in a short time.
     TooMany,
 }
 
@@ -62,7 +64,7 @@ impl Pending {
         }
     }
 
-    /// Prüft das Limit und zählt den Versuch. Vor dem teuren Hashen aufrufen.
+    /// Checks the limit and counts the attempt. Call before the expensive hashing.
     pub fn allow_start(&mut self, now: Instant) -> Result<(), StartError> {
         self.prune(now);
         if self.starts.len() >= MAX_STARTS || self.registrations.len() >= MAX_REGISTRATIONS {
@@ -72,13 +74,7 @@ impl Pending {
         Ok(())
     }
 
-    /// Ist der Name schon von einer offenen Registrierung belegt?
-    pub fn username_reserved(&mut self, username: &str, now: Instant) -> bool {
-        self.prune(now);
-        self.registrations.values().any(|r| r.username == username)
-    }
-
-    /// Merkt sich eine Registrierung und gibt das Token für die Bestätigung zurück.
+    /// Stores a registration and returns the token for the confirmation.
     pub fn add_registration(
         &mut self,
         username: String,
@@ -106,7 +102,7 @@ impl Pending {
         self.registrations.get(token).cloned()
     }
 
-    /// Zählt einen falschen Code; nach zu vielen verfällt die Registrierung.
+    /// Counts a wrong code; after too many the registration expires.
     pub fn registration_failed(&mut self, token: &str) {
         if let Some(registration) = self.registrations.get_mut(token) {
             registration.attempts += 1;
@@ -146,19 +142,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registrierung_verfaellt_und_ist_begrenzt() {
+    fn registration_expires_and_is_limited() {
         let now = Instant::now();
         let mut pending = Pending::default();
         let token = pending.add_registration("anna".into(), "h".into(), "s".into(), now);
-        assert!(pending.username_reserved("anna", now));
         assert_eq!(pending.registration(&token, now).unwrap().username, "anna");
-        assert!(pending.registration("falsch", now).is_none());
-        // Nach Ablauf weg.
+        assert!(pending.registration("wrong", now).is_none());
+        // Gone after expiry.
         let later = now + PENDING_TTL + Duration::from_secs(1);
         assert!(pending.registration(&token, later).is_none());
-        assert!(!pending.username_reserved("anna", later));
 
-        // Zu viele falsche Codes: verfällt.
+        // Too many wrong codes: expires.
         let token = pending.add_registration("ben".into(), "h".into(), "s".into(), now);
         for _ in 0..MAX_CODE_ATTEMPTS {
             assert!(pending.registration(&token, now).is_some());
@@ -166,7 +160,7 @@ mod tests {
         }
         assert!(pending.registration(&token, now).is_none());
 
-        // Begrenzte Zahl an Starts pro Zeitfenster.
+        // Limited number of starts per time window.
         let mut pending = Pending::default();
         for _ in 0..MAX_STARTS {
             pending.allow_start(now).unwrap();
@@ -180,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn totp_wechsel_pro_benutzer() {
+    fn totp_change_per_user() {
         let now = Instant::now();
         let mut pending = Pending::default();
         pending.set_totp(1, "a".into(), now);

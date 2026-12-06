@@ -5,18 +5,18 @@
  */
 export type ImportResult = { 
 /**
- * Neu angelegte Ordner (gleichnamige vorhandene Ordner werden weiterverwendet).
+ * Newly created folders (existing folders with the same name are reused).
  */
 folders: number, bookmarks: number, 
 /**
- * Übersprungen, weil die Adresse schon gespeichert ist.
+ * Skipped because the address is already stored.
  */
 duplicates: number, 
 /**
- * Übersprungen, weil die Adresse ungültig ist (z. B. `javascript:`).
+ * Skipped because the address is invalid (e.g. `javascript:`).
  */
 invalid: number, 
 /**
- * Weggelassen, weil die Datei zu viele Einträge hat.
+ * Left out because the file has too many entries.
  */
 dropped: number, };

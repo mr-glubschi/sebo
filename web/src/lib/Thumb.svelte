@@ -2,7 +2,7 @@
   import type { Bookmark } from "./bindings/Bookmark";
   import { host, hue } from "./library";
 
-  // Akzentfarben der Catppuccin-Palette für Platzhalter ohne Bild, je nach Hostname.
+  // Accent colors of the Catppuccin palette for placeholders without an image, by host name.
   const TINTS = [
     "rosewater",
     "flamingo",
@@ -22,13 +22,13 @@
 
   interface Props {
     bookmark: Bookmark;
-    /** `image`: Vorschaubild, sonst Favicon groß. `icon`: nur Favicon. */
+    /** `image`: preview image, otherwise a large favicon. `icon`: favicon only. */
     kind: "image" | "icon";
   }
 
   let { bookmark, kind }: Props = $props();
 
-  // Bilder, die nicht geladen werden konnten. Reihenfolge: OG-Bild → Favicon → Buchstabe.
+  // Images that could not be loaded. Order: OG image → favicon → letter.
   let failed = $state<string[]>([]);
 
   const shown = $derived.by(() => {
@@ -42,7 +42,7 @@
   });
 
   const letter = $derived(
-    (bookmark.title.trim() || host(bookmark.url)).charAt(0).toLocaleUpperCase("de"),
+    (bookmark.title.trim() || host(bookmark.url)).charAt(0).toLocaleUpperCase(),
   );
 
   function fail(src: string) {
@@ -89,7 +89,7 @@
     object-fit: cover;
   }
 
-  /* Favicon groß auf heller Fläche: viele Favicons sind für helle Seiten gemacht. */
+  /* Large favicon on a light surface: many favicons are made for light pages. */
   .image .icon {
     box-sizing: content-box;
     width: 48px;
@@ -106,7 +106,7 @@
     object-fit: contain;
   }
 
-  /* Favicon auf hellem Grund, viele sind für helle Seiten gemacht. */
+  /* Favicon on a light background, many are made for light pages. */
   .thumb.icon:has(img) {
     background: var(--icon-bg);
   }

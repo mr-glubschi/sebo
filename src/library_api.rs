@@ -1,4 +1,4 @@
-//! API für Ordner, Bookmarks und Bilder. Alle Routen brauchen eine Sitzung.
+//! API for folders, bookmarks and images. All routes need a session.
 
 use axum::{
     Json, Router,
@@ -45,8 +45,8 @@ pub fn router() -> Router<AppState> {
             "/import",
             post(import).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
         )
-        // Bibliothek und Export können groß sein. Bilder sind schon komprimiert und
-        // werden von der Standardregel übersprungen. Login-Antworten bewusst ohne.
+        // Library and export can be large. Images are already compressed and
+        // skipped by the default rule. Login responses deliberately without.
         .layer(CompressionLayer::new())
 }
 
@@ -60,7 +60,7 @@ impl From<LibraryError> for ApiError {
     }
 }
 
-/// Führt eine Bibliotheksfunktion in der Datenbank aus.
+/// Runs a library function in the database.
 async fn with_db<T, F>(state: &AppState, function: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
@@ -73,7 +73,7 @@ where
     }
 }
 
-/// Unterscheidet „Feld fehlt“ (`None`) von „Feld ist null“ (`Some(None)`).
+/// Distinguishes "field missing" (`None`) from "field is null" (`Some(None)`).
 fn double_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
@@ -82,9 +82,9 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-/// Die ganze Bibliothek. Mit ETag: Schickt die Oberfläche beim Nachfragen
-/// den letzten Stand mit (`If-None-Match`), kommt bei unveränderten Daten
-/// nur 304 zurück. Die Antwort wird trotzdem nicht im Browser gespeichert.
+/// The whole library. With ETag: if the interface sends the last state
+/// when asking again (`If-None-Match`), unchanged data only returns 304.
+/// The response is still not stored in the browser.
 async fn load(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -118,7 +118,7 @@ async fn load(
 struct CreateFolder {
     name: String,
     parent_id: Option<i64>,
-    /// Ohne `parent_id`: oberste Ebene dieser Gruppe statt der eigenen.
+    /// Without `parent_id`: top level of this group instead of the own one.
     group_id: Option<i64>,
 }
 
@@ -147,12 +147,12 @@ struct UpdateFolder {
     name: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     parent_id: Option<Option<i64>>,
-    /// Zusammen mit `parent_id: null`: oberste Ebene dieser Gruppe.
+    /// Together with `parent_id: null`: top level of this group.
     group_id: Option<i64>,
-    /// `null` = wieder das Standard-Symbol.
+    /// `null` = back to the default icon.
     #[serde(default, deserialize_with = "double_option")]
     icon: Option<Option<String>>,
-    /// `null` = wieder die Akzentfarbe.
+    /// `null` = back to the accent color.
     #[serde(default, deserialize_with = "double_option")]
     color: Option<Option<String>>,
 }
@@ -164,7 +164,7 @@ async fn update_folder(
     Json(input): Json<UpdateFolder>,
 ) -> Result<Json<library::Folder>, ApiError> {
     let folder = with_db(&state, move |conn| {
-        // Alles oder nichts, falls z. B. das Verschieben abgelehnt wird.
+        // All or nothing, e.g. if the move is rejected.
         let tx = conn.transaction()?;
         let change = library::FolderUpdate {
             name: input.name.as_deref(),
@@ -185,7 +185,7 @@ async fn update_folder(
 
 #[derive(Deserialize)]
 struct DeleteFolderQuery {
-    /// `delete`: Inhalt mitlöschen, `move`: in den übergeordneten Ordner.
+    /// `delete`: delete the content too, `move`: into the parent folder.
     contents: String,
 }
 
@@ -195,7 +195,7 @@ fn delete_contents(value: &str) -> Result<DeleteContents, ApiError> {
         "move" => Ok(DeleteContents::MoveUp),
         _ => Err(ApiError::new(
             StatusCode::BAD_REQUEST,
-            "contents muss delete oder move sein",
+            "contents must be delete or move",
         )),
     }
 }
@@ -238,9 +238,9 @@ async fn delete_folders(
 #[derive(Deserialize)]
 struct OrderFolders {
     parent_id: Option<i64>,
-    /// Ohne `parent_id`: oberste Ebene dieser Gruppe statt der eigenen.
+    /// Without `parent_id`: top level of this group instead of the own one.
     group_id: Option<i64>,
-    /// Alle Ordner der Ebene in der gewünschten Reihenfolge.
+    /// All folders of the level in the desired order.
     ids: Vec<i64>,
 }
 
@@ -291,10 +291,10 @@ enum BulkActionName {
 struct BulkBookmarks {
     ids: Vec<i64>,
     action: BulkActionName,
-    /// Nur bei `move`: Zielordner, `null` = Unsortiert.
+    /// Only for `move`: target folder, `null` = unsorted.
     #[serde(default, deserialize_with = "double_option")]
     folder_id: Option<Option<i64>>,
-    /// Nur bei `move` mit `folder_id: null`: „Unsortiert“ dieser Gruppe.
+    /// Only for `move` with `folder_id: null`: "Unsorted" of this group.
     group_id: Option<i64>,
 }
 
@@ -334,7 +334,7 @@ struct CreateBookmark {
     url: String,
     title: Option<String>,
     folder_id: Option<i64>,
-    /// Ohne `folder_id`: „Unsortiert“ dieser Gruppe statt dem eigenen.
+    /// Without `folder_id`: "Unsorted" of this group instead of the own one.
     group_id: Option<i64>,
 }
 
@@ -361,7 +361,7 @@ struct UpdateBookmark {
     title: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     folder_id: Option<Option<i64>>,
-    /// Zusammen mit `folder_id: null`: „Unsortiert“ dieser Gruppe.
+    /// Together with `folder_id: null`: "Unsorted" of this group.
     group_id: Option<i64>,
     favorite: Option<bool>,
 }
@@ -443,7 +443,7 @@ struct Preview {
     title: Option<String>,
 }
 
-/// Titelvorschlag für den „+“-Dialog.
+/// Title suggestion for the "+" dialog.
 async fn preview(
     _: Authenticated,
     State(state): State<AppState>,
@@ -457,7 +457,7 @@ async fn preview(
     }))
 }
 
-/// Liefert ein gespeichertes Vorschaubild oder Favicon aus.
+/// Serves a stored preview image or favicon.
 async fn image(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -465,7 +465,7 @@ async fn image(
 ) -> Result<Response, ApiError> {
     let not_found = || ApiError::new(StatusCode::NOT_FOUND, "Nicht gefunden");
 
-    // Nur exakt <zahl>-og.jpg oder <zahl>-icon.png, kein Pfad.
+    // Only exactly <number>-og.jpg or <number>-icon.png, no path.
     let (id, kind) = name.split_once('-').ok_or_else(not_found)?;
     let (content_type, icon) = match kind {
         "og.jpg" => ("image/jpeg", false),
@@ -476,7 +476,7 @@ async fn image(
         return Err(not_found());
     }
     let id: i64 = id.parse().map_err(|_| not_found())?;
-    // Nur Bilder ausliefern, die laut Datenbank zum Bookmark gehören.
+    // Only serve images that belong to the bookmark according to the database.
     let exists = with_db(&state, move |conn| library::has_file(conn, user, id, icon)).await?;
     if !exists {
         return Err(not_found());
@@ -488,7 +488,7 @@ async fn image(
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    // Die Adresse enthält ?v=<Änderungszeit>, daher darf lange gecacht werden.
+    // The address contains ?v=<modification time>, so it may be cached for long.
     headers.insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, max-age=31536000, immutable"),
@@ -496,9 +496,9 @@ async fn image(
     Ok(response.into_response())
 }
 
-/// Baut den Export-Baum: eigene Ordner und Bookmarks wie gespeichert, jede
-/// Gruppe als oberer Ordner mit ihrem Namen. Die Gruppen-Ordner bekommen
-/// negative IDs, damit sie sich nicht mit echten Ordnern überschneiden.
+/// Builds the export tree: own folders and bookmarks as stored, every group
+/// as a top folder with its name. The group folders get negative IDs so
+/// they do not collide with real folders.
 fn export_tree(library: library::Library) -> (Vec<library::Folder>, Vec<library::Bookmark>) {
     let mut folders: Vec<library::Folder> = library
         .groups
@@ -510,7 +510,7 @@ fn export_tree(library: library::Library) -> (Vec<library::Folder>, Vec<library:
             name: group.name.clone(),
             icon: None,
             color: None,
-            // Nach den eigenen Ordnern.
+            // After the own folders.
             position: i64::MAX,
             created_at: group.created_at,
         })
@@ -544,7 +544,7 @@ fn export_tree(library: library::Library) -> (Vec<library::Folder>, Vec<library:
     (own, bookmarks)
 }
 
-/// Größte Importdatei (Browser-Exporte mit eingebetteten Favicons können groß sein).
+/// Largest import file (browser exports with embedded favicons can be large).
 const MAX_IMPORT_BYTES: usize = 20 * 1024 * 1024;
 
 async fn import(
@@ -553,9 +553,9 @@ async fn import(
     body: Bytes,
 ) -> Result<Json<library::ImportResult>, ApiError> {
     if body.is_empty() {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Die Datei ist leer"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "The file is empty"));
     }
-    // Parsen braucht Rechenzeit: nicht auf dem Async-Thread.
+    // Parsing takes CPU time: not on the async thread.
     let (root, dropped) =
         tokio::task::spawn_blocking(move || netscape::parse(&netscape::decode(&body)))
             .await
@@ -564,7 +564,7 @@ async fn import(
     if root.bookmarks.is_empty() && root.folders.is_empty() {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
-            "Keine Bookmarks gefunden. Erwartet wird eine HTML-Exportdatei eines Browsers.",
+            "No bookmarks found. Expected an HTML export file from a browser.",
         ));
     }
     let result = with_db(&state, move |conn| {
@@ -572,7 +572,7 @@ async fn import(
     })
     .await?;
     tracing::info!(
-        "Import: {} Bookmarks, {} Ordner, {} doppelt, {} ungültig",
+        "Import: {} bookmarks, {} folders, {} duplicates, {} invalid",
         result.bookmarks,
         result.folders,
         result.duplicates,
@@ -596,7 +596,7 @@ async fn export(
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/html; charset=utf-8"),
     );
-    // Immer herunterladen, nie im Browser anzeigen.
+    // Always download, never display in the browser.
     headers.insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
@@ -630,7 +630,7 @@ mod tests {
 
     const ORIGIN: &str = "http://sebo.test";
 
-    /// Meldet „anna“ an (legt sie beim ersten Mal an).
+    /// Signs in "anna" (creates her the first time).
     async fn login(state: &AppState) -> String {
         let user = anna(state).await;
         let token = state
@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ohne_anmeldung_gesperrt() {
+    async fn blocked_without_login() {
         let state = test_state().await;
         for (method, path) in [
             ("GET", "/api/library"),
@@ -705,7 +705,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ordner_und_bookmarks_ueber_die_api() {
+    async fn folders_and_bookmarks_via_api() {
         let state = test_state().await;
         let cookie = login(&state).await;
 
@@ -714,7 +714,7 @@ mod tests {
             "POST",
             "/api/folders",
             &cookie,
-            Some(json!({ "name": "Lesen" })),
+            Some(json!({ "name": "Reading" })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
@@ -725,7 +725,7 @@ mod tests {
             "POST",
             "/api/folders",
             &cookie,
-            Some(json!({ "name": "Später", "parent_id": folder_id })),
+            Some(json!({ "name": "Later", "parent_id": folder_id })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
@@ -736,11 +736,11 @@ mod tests {
             "POST",
             "/api/bookmarks",
             &cookie,
-            Some(json!({ "url": "example.org/artikel", "folder_id": folder_id })),
+            Some(json!({ "url": "example.org/article", "folder_id": folder_id })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
-        assert_eq!(bookmark["url"], "https://example.org/artikel");
+        assert_eq!(bookmark["url"], "https://example.org/article");
         assert_eq!(bookmark["title"], "example.org");
         assert_eq!(bookmark["meta_status"], "pending");
         let id = bookmark["id"].as_i64().unwrap();
@@ -756,21 +756,21 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(error["error"].as_str().unwrap().contains("http"));
 
-        // Titel setzen und nach „Unsortiert“ verschieben (folder_id: null).
+        // Set the title and move to "Unsorted" (folder_id: null).
         let path = format!("/api/bookmarks/{id}");
         let (status, updated) = call(
             &state,
             "PATCH",
             &path,
             &cookie,
-            Some(json!({ "title": "Guter Artikel", "folder_id": null })),
+            Some(json!({ "title": "Good article", "folder_id": null })),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(updated["title"], "Guter Artikel");
+        assert_eq!(updated["title"], "Good article");
         assert_eq!(updated["folder_id"], Value::Null);
 
-        // Ein fehlendes Feld lässt den Ordner unverändert.
+        // A missing field leaves the folder unchanged.
         call(
             &state,
             "PATCH",
@@ -784,7 +784,7 @@ mod tests {
             "PATCH",
             &path,
             &cookie,
-            Some(json!({ "title": "Noch besser" })),
+            Some(json!({ "title": "Even better" })),
         )
         .await;
         assert_eq!(updated["folder_id"], folder_id);
@@ -796,7 +796,7 @@ mod tests {
 
         let folder_path = format!("/api/folders/{folder_id}");
         let (status, _) = call(&state, "DELETE", &folder_path, &cookie, None).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "contents fehlt");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "contents missing");
         let (status, _) = call(
             &state,
             "DELETE",
@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sammelaktionen_ueber_die_api() {
+    async fn bulk_actions_via_api() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let post = |path: &'static str, body: Value| {
@@ -866,7 +866,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
 
-        // B vor A; B als Unterordner von sich selbst wird abgelehnt.
+        // B before A; B as a subfolder of itself is rejected.
         let (status, _) = post(
             "/api/folders/order",
             json!({ "parent_id": null, "ids": [b, a] }),
@@ -896,12 +896,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bilddateinamen_werden_geprueft() {
+    async fn image_file_names_are_checked() {
         let state = test_state().await;
         let cookie = login(&state).await;
-        std::fs::write(state.images_dir.join("geheim.txt"), "x").unwrap();
+        std::fs::write(state.images_dir.join("secret.txt"), "x").unwrap();
         for name in [
-            "geheim.txt",
+            "secret.txt",
             "..%2Fapp.db",
             "1-og.png",
             "-og.jpg",
@@ -921,11 +921,11 @@ mod tests {
         out.into_inner()
     }
 
-    const TEST_PAGE: &str = "<html><head><title>Testseite</title>\
+    const TEST_PAGE: &str = "<html><head><title>Test page</title>\
         <meta property=\"og:image\" content=\"/og.png\">\
         <link rel=\"icon\" href=\"/icon.png\"></head></html>";
 
-    /// Kleiner Webserver als Gegenstelle. Zählt die Anfragen.
+    /// Small web server as the counterpart. Counts the requests.
     async fn test_site() -> (String, Arc<AtomicUsize>) {
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();
@@ -933,7 +933,7 @@ mod tests {
         let icon = png(32, 32);
         let app = Router::new()
             .route("/", get(|| async { axum::response::Html(TEST_PAGE) }))
-            .route("/weiter", get(|| async { Redirect::temporary("/") }))
+            .route("/next", get(|| async { Redirect::temporary("/") }))
             .route(
                 "/og.png",
                 get(move || async move { ([(header::CONTENT_TYPE, "image/png")], og) }),
@@ -955,7 +955,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn abruf_von_titel_und_bildern() {
+    async fn fetches_title_and_images() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let (site, _) = test_site().await;
@@ -965,7 +965,7 @@ mod tests {
             "POST",
             "/api/bookmarks",
             &cookie,
-            Some(json!({ "url": format!("{site}/weiter") })),
+            Some(json!({ "url": format!("{site}/next") })),
         )
         .await;
         let id = bookmark["id"].as_i64().unwrap();
@@ -973,9 +973,9 @@ mod tests {
 
         let bookmark = stored(&state, id).await;
         assert_eq!(bookmark.meta_status, MetaStatus::Done);
-        assert_eq!(bookmark.title, "Testseite");
+        assert_eq!(bookmark.title, "Test page");
         assert!(bookmark.icon.is_some(), "Favicon");
-        let image_url = bookmark.image.expect("Vorschaubild");
+        let image_url = bookmark.image.expect("preview image");
 
         let response = crate::web::router(state.clone())
             .oneshot(request("GET", &image_url, &cookie, None))
@@ -994,7 +994,7 @@ mod tests {
         let saved = image::load_from_memory(&bytes).unwrap();
         assert_eq!((saved.width(), saved.height()), (600, 300));
 
-        // Bild entfernen und Bookmark löschen räumt die Dateien auf.
+        // Removing the image and deleting the bookmark cleans up the files.
         let path = format!("/api/bookmarks/{id}");
         let (_, without) = call(&state, "DELETE", &format!("{path}/image"), &cookie, None).await;
         assert_eq!(without["image"], Value::Null);
@@ -1002,7 +1002,7 @@ mod tests {
         call(&state, "DELETE", &path, &cookie, None).await;
         assert!(!library::icon_path(&state.images_dir, id).exists());
 
-        // Titelvorschlag für den „+“-Dialog.
+        // Title suggestion for the "+" dialog.
         let (status, preview) = call(
             &state,
             "POST",
@@ -1012,17 +1012,17 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(preview["title"], "Testseite");
+        assert_eq!(preview["title"], "Test page");
     }
 
     #[tokio::test]
-    async fn interne_adressen_werden_nicht_abgerufen() {
+    async fn internal_addresses_are_not_fetched() {
         let mut state = test_state().await;
         state.fetcher = Arc::new(Fetcher::new(false).unwrap());
         let cookie = login(&state).await;
         let (site, hits) = test_site().await;
 
-        // Speichern geht, abgerufen wird nichts.
+        // Saving works, nothing is fetched.
         let (status, bookmark) = call(
             &state,
             "POST",
@@ -1041,12 +1041,12 @@ mod tests {
         assert_eq!(
             hits.load(Ordering::SeqCst),
             0,
-            "keine Anfrage an die interne Adresse"
+            "no request to the internal address"
         );
     }
 
     #[tokio::test]
-    async fn import_und_export() {
+    async fn import_and_export() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let (_, existing) = call(
@@ -1054,21 +1054,21 @@ mod tests {
             "POST",
             "/api/bookmarks",
             &cookie,
-            Some(json!({ "url": "https://schon-da.example/" })),
+            Some(json!({ "url": "https://already-there.example/" })),
         )
         .await;
         assert!(existing["id"].is_number());
 
         let file = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
-  <DT><H3>Ordner</H3>
+  <DT><H3>Folder</H3>
   <DL><p>
-    <DT><A HREF="https://neu.example/a" ADD_DATE="1600000000">A &amp; B</A>
-    <DT><A HREF="https://schon-da.example/">doppelt</A>
-    <DT><A HREF="javascript:alert(1)">böse</A>
-    <DT><A HREF="https://neu.example/a">doppelt in der Datei</A>
+    <DT><A HREF="https://new.example/a" ADD_DATE="1600000000">A &amp; B</A>
+    <DT><A HREF="https://already-there.example/">duplicate</A>
+    <DT><A HREF="javascript:alert(1)">evil</A>
+    <DT><A HREF="https://new.example/a">duplicate within the file</A>
   </DL><p>
-  <DT><A HREF="neu.example/ohne-schema"></A>
+  <DT><A HREF="new.example/no-scheme"></A>
 </DL>"#;
         let import = |body: &'static str| {
             Request::builder()
@@ -1088,7 +1088,7 @@ mod tests {
             json!({ "folders": 1, "bookmarks": 2, "duplicates": 2, "invalid": 1, "dropped": 0 })
         );
 
-        // Zweiter Import: Ordner wird wiederverwendet, alles doppelt.
+        // Second import: the folder is reused, everything is a duplicate.
         let (_, _, again) = send(&state, import(file)).await;
         assert_eq!(again["folders"], 0);
         assert_eq!(again["bookmarks"], 0);
@@ -1099,17 +1099,17 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|b| b["url"] == "https://neu.example/a")
+            .find(|b| b["url"] == "https://new.example/a")
             .unwrap();
         assert_eq!(a["title"], "A & B");
         assert_eq!(a["created_at"], 1_600_000_000);
         assert_eq!(a["meta_status"], "pending");
 
-        // Keine Bookmarks in der Datei
-        let (status, _, _) = send(&state, import("<html>hallo</html>")).await;
+        // No bookmarks in the file
+        let (status, _, _) = send(&state, import("<html>hello</html>")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
-        // Ohne Origin (CSRF) abgelehnt
+        // Rejected without Origin (CSRF)
         let mut request = import(file);
         request.headers_mut().remove(header::ORIGIN);
         let (status, _, _) = send(&state, request).await;
@@ -1130,11 +1130,11 @@ mod tests {
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("<H3 ADD_DATE="));
         assert!(html.contains(">A &amp; B</A>"));
-        assert!(html.contains("https://schon-da.example/"));
+        assert!(html.contains("https://already-there.example/"));
     }
 
     #[tokio::test]
-    async fn export_braucht_anmeldung() {
+    async fn export_requires_login() {
         let state = test_state().await;
         let (status, _) = call(&state, "GET", "/api/export", "", None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -1145,7 +1145,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn kompression_nur_fuer_bibliothek() {
+    async fn compression_only_for_library() {
         let state = test_state().await;
         let cookie = login(&state).await;
         for i in 0..20 {
@@ -1154,7 +1154,7 @@ mod tests {
                 "POST",
                 "/api/bookmarks",
                 &cookie,
-                Some(json!({ "url": format!("https://seite{i}.example/") })),
+                Some(json!({ "url": format!("https://site{i}.example/") })),
             )
             .await;
         }
@@ -1177,7 +1177,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn leerer_titel_setzt_hostnamen() {
+    async fn empty_title_sets_host_name() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let (_, created) = call(
@@ -1185,7 +1185,7 @@ mod tests {
             "POST",
             "/api/bookmarks",
             &cookie,
-            Some(json!({ "url": "http://10.0.0.1/admin", "title": "Mein Router" })),
+            Some(json!({ "url": "http://10.0.0.1/admin", "title": "My router" })),
         )
         .await;
         let id = created["id"].as_i64().unwrap();
@@ -1202,7 +1202,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bibliothek_mit_etag() {
+    async fn library_with_etag() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let get = |etag: Option<String>| {
@@ -1239,7 +1239,7 @@ mod tests {
             "POST",
             "/api/folders",
             &cookie,
-            Some(json!({ "name": "Neu" })),
+            Some(json!({ "name": "New" })),
         )
         .await;
         let (status, changed, _) = get(Some(etag.clone())).await;
@@ -1248,7 +1248,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fremde_bilder_und_daten_ueber_die_api() {
+    async fn foreign_images_and_data_via_api() {
         let state = test_state().await;
         let anna_cookie = login(&state).await;
         let ben = crate::api::tests::add_user(&state, "ben", true).await;
@@ -1266,13 +1266,13 @@ mod tests {
         crate::worker::process(&state, id).await;
         let image = stored(&state, id).await.image.unwrap();
 
-        // Anna sieht ihr Bild, Ben bekommt für dieselbe Adresse 404.
+        // Anna sees her image, Ben gets 404 for the same address.
         let (status, _) = call(&state, "GET", &image, &anna_cookie, None).await;
         assert_eq!(status, StatusCode::OK);
         let (status, _) = call(&state, "GET", &image, &ben_cookie, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
 
-        // Bibliothek und Export von Ben enthalten nichts von Anna.
+        // Ben's library and export contain nothing of Anna's.
         let (_, library) = call(&state, "GET", "/api/library", &ben_cookie, None).await;
         assert_eq!(library["bookmarks"], json!([]));
         let response = crate::web::router(state.clone())
@@ -1282,7 +1282,7 @@ mod tests {
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert!(!String::from_utf8_lossy(&body).contains(&site));
 
-        // Ändern, Löschen, Neu abrufen und Bild entfernen fremder Einträge: 404.
+        // Changing, deleting, refetching and removing the image of foreign entries: 404.
         let path = format!("/api/bookmarks/{id}");
         for (method, target) in [
             ("PATCH", path.clone()),
@@ -1300,12 +1300,12 @@ mod tests {
             .await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{method} {target}");
         }
-        assert_eq!(stored(&state, id).await.title, "Testseite");
+        assert_eq!(stored(&state, id).await.title, "Test page");
         assert!(library::image_path(&state.images_dir, id).exists());
     }
 
     #[tokio::test]
-    async fn export_enthaelt_gruppen_als_ordner() {
+    async fn export_contains_groups_as_folders() {
         let state = test_state().await;
         let cookie = login(&state).await;
         let (_, group) = call(
@@ -1313,7 +1313,7 @@ mod tests {
             "POST",
             "/api/groups",
             &cookie,
-            Some(json!({ "name": "Familie & Co" })),
+            Some(json!({ "name": "Family & Co" })),
         )
         .await;
         let group_id = group["id"].as_i64().unwrap();
@@ -1322,13 +1322,13 @@ mod tests {
             "POST",
             "/api/folders",
             &cookie,
-            Some(json!({ "name": "Ferien", "group_id": group_id })),
+            Some(json!({ "name": "Holidays", "group_id": group_id })),
         )
         .await;
         for body in [
-            json!({ "url": "https://lose.example", "group_id": group_id }),
-            json!({ "url": "https://ferien.example", "folder_id": folder["id"] }),
-            json!({ "url": "https://eigen.example" }),
+            json!({ "url": "https://loose.example", "group_id": group_id }),
+            json!({ "url": "https://holidays.example", "folder_id": folder["id"] }),
+            json!({ "url": "https://own.example" }),
         ] {
             call(&state, "POST", "/api/bookmarks", &cookie, Some(body)).await;
         }
@@ -1338,18 +1338,18 @@ mod tests {
             .unwrap();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         let html = String::from_utf8(body.to_vec()).unwrap();
-        // Wieder einlesen: Gruppe als Ordner, darin der Unterordner und das lose Bookmark.
+        // Read it back: the group as a folder, containing the subfolder and the loose bookmark.
         let (root, _) = netscape::parse(&html).unwrap();
         assert_eq!(root.bookmarks.len(), 1);
-        assert_eq!(root.bookmarks[0].url, "https://eigen.example/");
+        assert_eq!(root.bookmarks[0].url, "https://own.example/");
         assert_eq!(root.folders.len(), 1);
         let exported = &root.folders[0];
-        assert_eq!(exported.name, "Familie & Co");
-        assert_eq!(exported.bookmarks[0].url, "https://lose.example/");
-        assert_eq!(exported.folders[0].name, "Ferien");
+        assert_eq!(exported.name, "Family & Co");
+        assert_eq!(exported.bookmarks[0].url, "https://loose.example/");
+        assert_eq!(exported.folders[0].name, "Holidays");
         assert_eq!(
             exported.folders[0].bookmarks[0].url,
-            "https://ferien.example/"
+            "https://holidays.example/"
         );
     }
 }

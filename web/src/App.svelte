@@ -35,7 +35,7 @@
     await refresh();
   }
 
-  // Sitzung abgelaufen: zurück zur Anmeldung.
+  // Session expired: back to sign-in.
   onUnauthorized(() => {
     if (view.name === "home") refresh();
   });
@@ -48,8 +48,8 @@
     <p class="center">Lade …</p>
   {:else if view.name === "offline"}
     <div class="center">
-      <p>Server nicht erreichbar.</p>
-      <button type="button" onclick={refresh}>Erneut versuchen</button>
+      <p>Server not reachable.</p>
+      <button type="button" onclick={refresh}>Try again</button>
     </div>
   {:else if view.name === "login"}
     <Login registration={view.registration} onSuccess={loggedIn} />

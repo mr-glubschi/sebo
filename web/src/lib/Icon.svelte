@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // Einfache Strich-Symbole (24×24) für die Bedienung. Ordner-Symbole kommen aus Lucide.
+  // Simple stroke icons (24×24) for the controls. Folder icons come from Lucide.
   const PATHS = {
     plus: ["M12 5v14", "M5 12h14"],
     menu: ["M4 6h16", "M4 12h16", "M4 18h16"],

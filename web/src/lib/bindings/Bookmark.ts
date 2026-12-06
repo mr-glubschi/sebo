@@ -3,18 +3,18 @@ import type { MetaStatus } from "./MetaStatus";
 
 export type Bookmark = { id: number, folder_id: number | null, 
 /**
- * Gruppe, zu der das Bookmark gehört; `None` = eigenes Bookmark.
+ * Group the bookmark belongs to; `None` = own bookmark.
  */
 group_id: number | null, url: string, title: string, 
 /**
- * Adresse des Vorschaubilds (vom eigenen Server), falls vorhanden.
+ * Address of the preview image (on our own server), if any.
  */
 image: string | null, 
 /**
- * Adresse des Favicons (vom eigenen Server), falls vorhanden.
+ * Address of the favicon (on our own server), if any.
  */
 icon: string | null, meta_status: MetaStatus, 
 /**
- * Favorit des angemeldeten Benutzers (jeder hat eigene Favoriten).
+ * Favorite of the signed-in user (everyone has their own favorites).
  */
 favorite: boolean, created_at: number, updated_at: number, };

@@ -1,4 +1,4 @@
-//! JSON-API unter `/api`.
+//! JSON API under `/api`.
 
 use std::{net::SocketAddr, time::Instant};
 
@@ -31,10 +31,10 @@ pub fn router() -> Router<AppState> {
         .merge(crate::account_api::router())
         .merge(crate::group_api::router())
         .merge(crate::library_api::router())
-        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Nicht gefunden") })
+        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Not found") })
 }
 
-/// Fehlerantwort als JSON: `{ "error": "…" }`.
+/// Error response as JSON: `{ "error": "…" }`.
 #[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
@@ -52,8 +52,8 @@ impl ApiError {
     }
 
     pub fn internal(error: impl std::fmt::Display) -> Self {
-        tracing::error!("Interner Fehler: {error}");
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Interner Fehler")
+        tracing::error!("Internal error: {error}");
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal error")
     }
 }
 
@@ -79,9 +79,9 @@ impl<E: std::fmt::Display> From<tokio_rusqlite::Error<E>> for ApiError {
     }
 }
 
-/// Führt eine Funktion in der Datenbank aus. Fehler der Funktion werden über
-/// `Into<ApiError>` übersetzt (z. B. „nicht gefunden“, „vergeben“), Fehler
-/// der Verbindung selbst als interner Fehler.
+/// Runs a function in the database. Errors of the function are translated
+/// via `Into<ApiError>` (e.g. "not found", "taken"), errors of the
+/// connection itself as an internal error.
 pub(crate) async fn run_db<T, E, F>(state: &AppState, function: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
@@ -95,7 +95,7 @@ where
     }
 }
 
-/// IP des Clients fürs Log (hinter Proxy nur mit `TRUST_PROXY`).
+/// IP of the client for the log (behind a proxy only with `TRUST_PROXY`).
 pub(crate) struct ClientIp(pub String);
 
 impl FromRequestParts<AppState> for ClientIp {
@@ -111,8 +111,8 @@ impl FromRequestParts<AppState> for ClientIp {
             .then(|| parts.headers.get("x-forwarded-for"))
             .flatten()
             .and_then(|v| v.to_str().ok())
-            // Der letzte Eintrag stammt vom eigenen Proxy, die vorderen
-            // kann der Client selbst setzen.
+            // The last entry comes from our own proxy, the earlier ones
+            // can be set by the client itself.
             .and_then(|v| v.rsplit(',').next())
             .map(|v| v.trim().to_string());
         let direct = parts
@@ -120,7 +120,7 @@ impl FromRequestParts<AppState> for ClientIp {
             .get::<ConnectInfo<SocketAddr>>()
             .map(|info| info.0.ip().to_string());
         Ok(Self(
-            forwarded.or(direct).unwrap_or_else(|| "unbekannt".into()),
+            forwarded.or(direct).unwrap_or_else(|| "unknown".into()),
         ))
     }
 }
@@ -128,9 +128,9 @@ impl FromRequestParts<AppState> for ClientIp {
 #[derive(Serialize)]
 struct StatusResponse {
     authenticated: bool,
-    /// Können sich neue Benutzer selbst ein Konto erstellen?
+    /// Can new users create an account themselves?
     registration: bool,
-    /// Angemeldeter Benutzer.
+    /// Signed-in user.
     #[serde(skip_serializing_if = "Option::is_none")]
     username: Option<String>,
 }
@@ -156,7 +156,7 @@ async fn status(
     }))
 }
 
-/// Benutzername, Passwort und Code (TOTP oder Wiederherstellungscode).
+/// Username, password and code (TOTP or recovery code).
 #[derive(Deserialize)]
 pub(crate) struct Credentials {
     pub username: String,
@@ -164,12 +164,12 @@ pub(crate) struct Credentials {
     pub code: String,
 }
 
-/// Ergebnis einer erfolgreichen Prüfung.
+/// Result of a successful check.
 pub(crate) struct Verified {
     pub user_id: i64,
-    /// Nur direkt nach Abschluss der 2FA-Einrichtung gesetzt.
+    /// Only set right after completing the 2FA setup.
     pub recovery_codes: Option<Vec<String>>,
-    /// Neue Sitzung, falls angefordert.
+    /// New session, if requested.
     pub token: Option<String>,
 }
 
@@ -178,20 +178,19 @@ fn too_many(seconds: u64) -> ApiError {
         retry_after: Some(seconds),
         ..ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
-            format!("Zu viele Fehlversuche. Bitte {seconds} Sekunden warten."),
+            format!("Too many failed attempts. Please wait {seconds} seconds."),
         )
     }
 }
 
-/// Prüft Benutzername, Passwort und Code mit Wartezeit nach Fehlversuchen.
-/// Für den Login (`create_session`) und für Bestätigungen im Konto.
+/// Checks username, password and code with a delay after failed attempts.
+/// For the login (`create_session`) and for confirmations in the account.
 ///
-/// Der Code wird nur geprüft, wenn das Passwort stimmt, damit ein Angreifer
-/// keine TOTP-Schritte oder Wiederherstellungscodes verbrauchen kann. Bei
-/// falschem Passwort oder unbekanntem Namen läuft eine gleich teure
-/// Scheinprüfung, damit die Antwortzeit nichts verrät. Codeprüfung und
-/// Anlegen der Sitzung laufen in einer Transaktion, damit ein gleichzeitiges
-/// `reset-2fa` keine Sitzung übrig lässt.
+/// The code is only checked if the password is right, so an attacker cannot
+/// use up TOTP steps or recovery codes. For a wrong password or an unknown
+/// name an equally expensive dummy check runs so the response time reveals
+/// nothing. Code check and session creation run in one transaction so a
+/// concurrent `reset-2fa` does not leave a session behind.
 pub(crate) async fn verify_credentials(
     state: &AppState,
     ip: &str,
@@ -202,11 +201,11 @@ pub(crate) async fn verify_credentials(
         || credentials.code.len() > 64
         || credentials.username.len() > 256
     {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Eingabe zu lang"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Input too long"));
     }
     let username = users::normalize_username(&credentials.username);
 
-    // Prüfungen laufen nacheinander; die Sperre gilt bis zum Ende des Versuchs.
+    // Checks run one after another; the lock holds until the end of the attempt.
     let mut guard = state.login.lock().await;
     if let Some(wait) = guard.wait_time(&username, Instant::now()) {
         return Err(too_many(wait.as_secs().max(1)));
@@ -259,20 +258,20 @@ pub(crate) async fn verify_credentials(
     let recovery_codes = match outcome.0 {
         CodeCheck::Valid => None,
         CodeCheck::SetupCompleted { recovery_codes } => {
-            tracing::info!("Zwei-Faktor-Einrichtung für {username} abgeschlossen.");
+            tracing::info!("Two-factor setup for {username} completed.");
             Some(recovery_codes)
         }
         CodeCheck::Invalid => {
             if password_ok {
                 guard.record_code_failure(&username, now);
-                tracing::warn!("Fehlgeschlagener Login von {ip}: Passwort richtig, Code falsch");
+                tracing::warn!("Failed login from {ip}: password right, code wrong");
             } else {
                 guard.record_failure(&username, now);
-                tracing::warn!("Fehlgeschlagener Login von {ip}");
+                tracing::warn!("Failed login from {ip}");
             }
             return Err(ApiError::new(
                 StatusCode::UNAUTHORIZED,
-                "Benutzername, Passwort oder Code falsch",
+                "Wrong username, password or code",
             ));
         }
     };
@@ -287,12 +286,12 @@ pub(crate) async fn verify_credentials(
 
 #[derive(Serialize)]
 struct LoginResponse {
-    /// Nur direkt nach Abschluss der 2FA-Einrichtung gesetzt.
+    /// Only set right after completing the 2FA setup.
     #[serde(skip_serializing_if = "Option::is_none")]
     recovery_codes: Option<Vec<String>>,
 }
 
-/// Antwort mit neuem Sitzungs-Cookie.
+/// Response with a new session cookie.
 fn with_session_cookie(
     body: impl IntoResponse,
     token: &str,
@@ -316,8 +315,8 @@ async fn login(
     let verified = verify_credentials(&state, &ip, request, true).await?;
     let token = verified
         .token
-        .ok_or_else(|| ApiError::internal("Sitzung fehlt"))?;
-    tracing::info!("Erfolgreicher Login von {ip}");
+        .ok_or_else(|| ApiError::internal("session missing"))?;
+    tracing::info!("Successful login from {ip}");
     with_session_cookie(
         Json(LoginResponse {
             recovery_codes: verified.recovery_codes,
@@ -328,7 +327,7 @@ async fn login(
     )
 }
 
-/// Löscht die Sitzungs-Cookies im Browser.
+/// Deletes the session cookies in the browser.
 pub(crate) fn clear_session_cookies(response: &mut Response, https: bool) {
     for cookie in session::clear_cookies(https) {
         if let Ok(value) = HeaderValue::from_str(&cookie) {
@@ -355,17 +354,17 @@ impl From<users::UserError> for ApiError {
         match error {
             users::UserError::Invalid(message) => ApiError::new(StatusCode::BAD_REQUEST, message),
             users::UserError::Taken => ApiError::new(StatusCode::CONFLICT, error.to_string()),
-            users::UserError::NotFound => ApiError::new(StatusCode::NOT_FOUND, "Nicht gefunden"),
+            users::UserError::NotFound => ApiError::new(StatusCode::NOT_FOUND, "Not found"),
             users::UserError::Db(message) => ApiError::internal(message),
         }
     }
 }
 
-/// Neues Geheimnis für die Authenticator-App, wie es der Browser anzeigt.
+/// New secret for the authenticator app, as shown in the browser.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub(crate) struct TotpSetup {
-    /// Geheimnis zum Abtippen, falls der QR-Code nicht gescannt werden kann.
+    /// Secret for typing in if the QR code cannot be scanned.
     pub secret: String,
     pub otpauth_url: String,
     pub qr: two_factor::QrMatrix,
@@ -382,7 +381,7 @@ pub(crate) fn totp_setup(secret: String, username: &str) -> Result<TotpSetup, Ap
 }
 
 fn registration_closed() -> ApiError {
-    ApiError::new(StatusCode::FORBIDDEN, "Die Registrierung ist geschlossen")
+    ApiError::new(StatusCode::FORBIDDEN, "Registration is closed")
 }
 
 #[derive(Deserialize)]
@@ -393,14 +392,14 @@ struct RegisterRequest {
 
 #[derive(Serialize)]
 struct RegisterResponse {
-    /// Für die Bestätigung; nur im Speicher des Servers, läuft nach 15 Minuten ab.
+    /// For the confirmation; only in server memory, expires after 15 minutes.
     token: String,
     #[serde(flatten)]
     setup: TotpSetup,
 }
 
-/// Schritt 1 der Registrierung: Name und Passwort prüfen, Geheimnis für die
-/// Authenticator-App erzeugen. Das Konto entsteht erst mit der Bestätigung.
+/// Step 1 of the registration: check name and password, create the secret
+/// for the authenticator app. The account is only created on confirmation.
 async fn register(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -410,7 +409,7 @@ async fn register(
         return Err(registration_closed());
     }
     if request.username.len() > 256 {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Eingabe zu lang"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Input too long"));
     }
     let username = users::validate_username(&request.username)?;
     users::validate_password(&request.password)?;
@@ -419,17 +418,14 @@ async fn register(
     {
         let mut pending = state.pending.lock().await;
         if pending.allow_start(now).is_err() {
-            tracing::warn!("Registrierung von {ip} abgewiesen: zu viele in kurzer Zeit");
+            tracing::warn!("Registration from {ip} rejected: too many in a short time");
             return Err(ApiError {
                 retry_after: Some(60),
                 ..ApiError::new(
                     StatusCode::TOO_MANY_REQUESTS,
-                    "Gerade sind zu viele Registrierungen offen. Bitte später erneut versuchen.",
+                    "Too many registrations are open right now. Please try again later.",
                 )
             });
-        }
-        if pending.username_reserved(&username, now) {
-            return Err(users::UserError::Taken.into());
         }
     }
     let lookup = username.clone();
@@ -463,7 +459,7 @@ struct ConfirmRegistration {
     code: String,
 }
 
-/// Schritt 2: Code aus der App bestätigen, Konto anlegen und anmelden.
+/// Step 2: confirm the code from the app, create the account and sign in.
 async fn confirm_registration(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -474,12 +470,12 @@ async fn confirm_registration(
         return Err(registration_closed());
     }
     if request.token.len() > 128 || request.code.len() > 64 {
-        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Eingabe zu lang"));
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Input too long"));
     }
     let expired = || {
         ApiError::new(
             StatusCode::BAD_REQUEST,
-            "Die Registrierung ist abgelaufen. Bitte neu beginnen.",
+            "The registration has expired. Please start again.",
         )
     };
     let registration = state
@@ -499,10 +495,7 @@ async fn confirm_registration(
             .lock()
             .await
             .registration_failed(&request.token);
-        return Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "Der Code ist falsch",
-        ));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "The code is wrong"));
     };
     state
         .pending
@@ -526,7 +519,7 @@ async fn confirm_registration(
         Ok::<_, users::UserError>((recovery_codes, token))
     })
     .await?;
-    tracing::info!("Neues Konto {username} registriert (von {ip})");
+    tracing::info!("New account {username} registered (from {ip})");
     with_session_cookie(
         Json(LoginResponse {
             recovery_codes: Some(recovery_codes),
@@ -550,7 +543,7 @@ pub(crate) mod tests {
 
     use super::*;
 
-    pub(crate) const PASSWORD: &str = "ein-sicheres-passwort";
+    pub(crate) const PASSWORD: &str = "a-secure-passphrase";
     pub(crate) const HOST: &str = "sebo.test";
     pub(crate) const ORIGIN: &str = "http://sebo.test";
 
@@ -582,7 +575,7 @@ pub(crate) mod tests {
         state
     }
 
-    /// Legt einen Benutzer mit dem Test-Passwort an. `confirmed`: 2FA schon eingerichtet.
+    /// Creates a user with the test password. `confirmed`: 2FA already set up.
     pub(crate) async fn add_user(state: &AppState, name: &'static str, confirmed: bool) -> i64 {
         let hash = password::hash(PASSWORD).unwrap();
         state
@@ -595,7 +588,7 @@ pub(crate) mod tests {
             .unwrap()
     }
 
-    /// Sitzungs-Cookie für einen Benutzer (ohne Login).
+    /// Session cookie for a user (without login).
     pub(crate) async fn cookie_for(state: &AppState, user: i64) -> String {
         let token = state
             .db
@@ -605,8 +598,8 @@ pub(crate) mod tests {
         format!("sebo_session={token}")
     }
 
-    /// Aktueller TOTP-Code; gibt den letzten Schritt wieder frei, damit
-    /// Tests mehrere Codes im selben 30-Sekunden-Fenster nutzen können.
+    /// Current TOTP code; releases the last step again so tests can use
+    /// several codes within the same 30-second window.
     pub(crate) async fn fresh_code(state: &AppState, user: i64) -> String {
         let now = two_factor::now();
         state
@@ -634,7 +627,7 @@ pub(crate) mod tests {
         (status, headers, json)
     }
 
-    /// JSON-Anfrage mit passender Herkunft und optionalem Cookie.
+    /// JSON request with a matching origin and optional cookie.
     pub(crate) fn json_request(
         method: &str,
         path: &str,
@@ -710,7 +703,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn kompletter_login_ablauf() {
+    async fn complete_login_flow() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", false).await;
 
@@ -723,23 +716,23 @@ pub(crate) mod tests {
         assert!(headers.get(header::CONTENT_SECURITY_POLICY).is_some());
         assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
 
-        // Ohne passende Herkunft: abgewiesen (CSRF).
+        // Without a matching origin: rejected (CSRF).
         let code = fresh_code(&state, anna).await;
         let (status, _, _) = send(&state, login_request("anna", PASSWORD, &code, None)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _, _) = send(
             &state,
-            login_request("anna", PASSWORD, &code, Some("https://boese.example")),
+            login_request("anna", PASSWORD, &code, Some("https://evil.example")),
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
 
-        // Falsches Passwort mit richtigem Code: abgewiesen, Code bleibt unverbraucht.
-        let (status, _, body) = login(&state, "anna", "falsches-passwort!", &code).await;
+        // Wrong password with the right code: rejected, the code stays unused.
+        let (status, _, body) = login(&state, "anna", "wrong-password!", &code).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        assert_eq!(body["error"], "Benutzername, Passwort oder Code falsch");
+        assert_eq!(body["error"], "Wrong username, password or code");
 
-        // Einrichtung abschliessen; der Name ist unabhängig von Gross-/Kleinschreibung.
+        // Complete the setup; the name is case-insensitive.
         let (status, headers, body) = login(&state, " ANNA ", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let recovery: Vec<String> = serde_json::from_value(body["recovery_codes"].clone()).unwrap();
@@ -754,18 +747,18 @@ pub(crate) mod tests {
             json!({ "authenticated": true, "registration": false, "username": "anna" })
         );
 
-        // Derselbe Code ein zweites Mal: abgewiesen.
+        // The same code a second time: rejected.
         let (status, _, _) = login(&state, "anna", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-        // Wiederherstellungscode funktioniert genau einmal, ohne neue Codes zu liefern.
+        // A recovery code works exactly once, without returning new codes.
         let (status, _, body) = login(&state, "anna", PASSWORD, &recovery[0]).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.get("recovery_codes").is_none());
         let (status, _, _) = login(&state, "anna", PASSWORD, &recovery[0]).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-        // Abmelden: Sitzung ist danach ungültig.
+        // Sign out: the session is invalid afterwards.
         let (status, headers, _) = send(
             &state,
             json_request("POST", "/api/auth/logout", Some(&cookie), None),
@@ -785,63 +778,60 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn unbekannter_benutzer_verraet_nichts() {
+    async fn unknown_user_reveals_nothing() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let code = fresh_code(&state, anna).await;
-        // Gleiche Antwort wie bei falschem Passwort, keine Sitzung.
-        for name in ["gibt-es-nicht", "", "ANNA mit Leerzeichen", "аnna"] {
+        // Same response as for a wrong password, no session.
+        for name in ["does-not-exist", "", "ANNA with spaces", "аnna"] {
             let (status, headers, body) = login(&state, name, PASSWORD, &code).await;
             assert_eq!(status, StatusCode::UNAUTHORIZED, "{name}");
-            assert_eq!(
-                body,
-                json!({ "error": "Benutzername, Passwort oder Code falsch" })
-            );
+            assert_eq!(body, json!({ "error": "Wrong username, password or code" }));
             assert!(headers.get(header::SET_COOKIE).is_none());
         }
         assert_eq!(sessions(&state).await, 0);
-        // Annas Code wurde dabei nicht verbraucht.
+        // Anna's code was not used up.
         let (status, _, _) = login(&state, "anna", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]
-    async fn code_eines_anderen_benutzers_gilt_nicht() {
+    async fn code_of_another_user_is_rejected() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         add_user(&state, "ben", true).await;
         let annas_code = fresh_code(&state, anna).await;
-        // Ben kennt sein Passwort (gleich wie Annas), aber nur Annas Code.
+        // Ben knows his password (same as Anna's), but only Anna's code.
         let (status, _, _) = login(&state, "ben", PASSWORD, &annas_code).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
-    async fn wartezeit_pro_benutzer_nach_fehlversuchen() {
+    async fn delay_per_user_after_failures() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let ben = add_user(&state, "ben", true).await;
         for _ in 0..4 {
-            let (status, _, _) = login(&state, "anna", "falsches-passwort!", "123456").await;
+            let (status, _, _) = login(&state, "anna", "wrong-password!", "123456").await;
             assert_eq!(status, StatusCode::UNAUTHORIZED);
         }
-        // Anna muss warten, auch mit richtigen Daten …
+        // Anna has to wait, even with the right data …
         let code = fresh_code(&state, anna).await;
         let (status, headers, body) = login(&state, "anna", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         assert!(headers.get(header::RETRY_AFTER).is_some());
         assert!(body["retry_after"].as_u64().unwrap() >= 1);
-        // … auch in anderer Schreibweise.
+        // … also with different casing.
         let (status, _, _) = login(&state, "Anna", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-        // Ben ist davon nicht betroffen.
+        // Ben is not affected.
         let code = fresh_code(&state, ben).await;
         let (status, _, _) = login(&state, "ben", PASSWORD, &code).await;
         assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]
-    async fn registrierung_geschlossen() {
+    async fn registration_closed() {
         let state = test_state().await;
         let (status, _, body) = send(
             &state,
@@ -849,12 +839,12 @@ pub(crate) mod tests {
                 "POST",
                 "/api/auth/register",
                 None,
-                Some(json!({ "username": "neu", "password": PASSWORD })),
+                Some(json!({ "username": "newuser", "password": PASSWORD })),
             ),
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(body["error"], "Die Registrierung ist geschlossen");
+        assert_eq!(body["error"], "Registration is closed");
         let (status, _, _) = send(
             &state,
             json_request(
@@ -898,46 +888,47 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn registrierung_mit_bestaetigung() {
+    async fn registration_with_confirmation() {
         let state = with_registration().await;
         let (_, _, body) = send(&state, status_request(None)).await;
         assert_eq!(body["registration"], true);
 
-        // Ungültige Eingaben.
+        // Invalid input.
         assert_eq!(
             register(&state, "ab", PASSWORD).await.0,
             StatusCode::BAD_REQUEST
         );
         assert_eq!(
-            register(&state, "mit leer", PASSWORD).await.0,
+            register(&state, "with space", PASSWORD).await.0,
             StatusCode::BAD_REQUEST
         );
         assert_eq!(
-            register(&state, "neu", "zu-kurz").await.0,
+            register(&state, "newuser", "too-short").await.0,
             StatusCode::BAD_REQUEST
         );
 
-        // Schritt 1: Gross geschrieben wird klein, QR-Code für den Browser.
-        let (status, body) = register(&state, "Neu", PASSWORD).await;
+        // Step 1: uppercase becomes lowercase, QR code for the browser.
+        let (status, body) = register(&state, "Newuser", PASSWORD).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let token = body["token"].as_str().unwrap().to_string();
         let secret = body["secret"].as_str().unwrap().to_string();
-        assert!(body["otpauth_url"].as_str().unwrap().contains("neu"));
+        assert!(body["otpauth_url"].as_str().unwrap().contains("newuser"));
         let size = body["qr"]["size"].as_u64().unwrap();
         assert_eq!(
             body["qr"]["modules"].as_str().unwrap().len() as u64,
             size * size
         );
-        // Noch kein Konto, der Name ist aber reserviert.
+        // No account yet, and the name is not reserved: an abandoned
+        // registration must not block it. A second one may start.
         assert_eq!(state.db.call(|c| users::count(c)).await.unwrap(), 0);
-        assert_eq!(
-            register(&state, "neu", PASSWORD).await.0,
-            StatusCode::CONFLICT
-        );
+        let (status, body) = register(&state, "newuser", PASSWORD).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let other_token = body["token"].as_str().unwrap().to_string();
+        let other_secret = body["secret"].as_str().unwrap().to_string();
 
-        // Falscher Code oder falsches Token: kein Konto.
+        // Wrong code or wrong token: no account.
         let now = two_factor::now();
-        let right = two_factor::code_for(&secret, "neu", now);
+        let right = two_factor::code_for(&secret, "newuser", now);
         let wrong = if right == "000000" {
             "111111"
         } else {
@@ -945,23 +936,23 @@ pub(crate) mod tests {
         };
         let (status, _, _) = confirm(&state, &token, wrong).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let (status, _, _) = confirm(&state, "falsches-token", &right).await;
+        let (status, _, _) = confirm(&state, "wrong-token", &right).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(state.db.call(|c| users::count(c)).await.unwrap(), 0);
 
-        // Richtiger Code: Konto angelegt, angemeldet, Wiederherstellungscodes.
+        // Right code: account created, signed in, recovery codes.
         let (status, headers, body) = confirm(&state, &token, &right).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["recovery_codes"].as_array().unwrap().len(), 10);
         let cookie = cookie_from(&headers);
         let (_, _, body) = send(&state, status_request(Some(&cookie))).await;
-        assert_eq!(body["username"], "neu");
-        // 2FA ist bestätigt, der Code kein zweites Mal verwendbar.
+        assert_eq!(body["username"], "newuser");
+        // 2FA is confirmed, the code cannot be used a second time.
         let confirmed: bool = state
             .db
             .call(|c| {
                 c.query_row(
-                    "SELECT totp_confirmed FROM users WHERE username = 'neu'",
+                    "SELECT totp_confirmed FROM users WHERE username = 'newuser'",
                     [],
                     |r| r.get(0),
                 )
@@ -969,25 +960,30 @@ pub(crate) mod tests {
             .await
             .unwrap();
         assert!(confirmed);
-        let (status, _, _) = login(&state, "neu", PASSWORD, &right).await;
+        let (status, _, _) = login(&state, "newuser", PASSWORD, &right).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-        // Das Token ist verbraucht, der Name vergeben.
+        // The token is used up, the name is taken.
         let (status, _, _) = confirm(&state, &token, &right).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+        // The second open registration for the same name fails on confirmation.
+        let other_right = two_factor::code_for(&other_secret, "newuser", two_factor::now());
+        let (status, _, _) = confirm(&state, &other_token, &other_right).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(state.db.call(|c| users::count(c)).await.unwrap(), 1);
         assert_eq!(
-            register(&state, "NEU", PASSWORD).await.0,
+            register(&state, "NEWUSER", PASSWORD).await.0,
             StatusCode::CONFLICT
         );
     }
 
     #[tokio::test]
-    async fn registrierung_verfaellt_nach_falschen_codes() {
+    async fn registration_expires_after_wrong_codes() {
         let state = with_registration().await;
-        let (_, body) = register(&state, "neu", PASSWORD).await;
+        let (_, body) = register(&state, "newuser", PASSWORD).await;
         let token = body["token"].as_str().unwrap().to_string();
         let secret = body["secret"].as_str().unwrap().to_string();
-        let right = two_factor::code_for(&secret, "neu", two_factor::now());
+        let right = two_factor::code_for(&secret, "newuser", two_factor::now());
         let wrong = if right == "000000" {
             "111111"
         } else {
@@ -999,7 +995,7 @@ pub(crate) mod tests {
                 StatusCode::UNAUTHORIZED
             );
         }
-        // Auch der richtige Code hilft jetzt nicht mehr.
+        // Even the right code no longer helps now.
         assert_eq!(
             confirm(&state, &token, &right).await.0,
             StatusCode::BAD_REQUEST
@@ -1008,25 +1004,25 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn registrierungen_sind_begrenzt() {
+    async fn registrations_are_limited() {
         let state = with_registration().await;
         for i in 0..crate::pending::MAX_STARTS {
             let (status, _) = register(&state, &format!("user{i}"), PASSWORD).await;
             assert_eq!(status, StatusCode::OK);
         }
-        let (status, _) = register(&state, "einer-zu-viel", PASSWORD).await;
+        let (status, _) = register(&state, "one-too-many", PASSWORD).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[tokio::test]
-    async fn unbekannte_api_und_frontend_routen() {
+    async fn unknown_api_and_frontend_routes() {
         let state = test_state().await;
-        let request = Request::get("/api/gibt-es-nicht")
+        let request = Request::get("/api/does-not-exist")
             .body(Body::empty())
             .unwrap();
         let (status, _, body) = send(&state, request).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body["error"], "Nicht gefunden");
+        assert_eq!(body["error"], "Not found");
 
         let request = Request::get("/healthz").body(Body::empty()).unwrap();
         let response = web::router(state.clone()).oneshot(request).await.unwrap();

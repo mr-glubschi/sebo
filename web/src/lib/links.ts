@@ -1,4 +1,4 @@
-// Links in freiem Text finden (Ablegen von Text, Teilen, Einfügen).
+// Find links in free text (dropping text, sharing, pasting).
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/g;
 const TRAILING = /[.,;:!?)\]}'"»«“”‘’]$/;
@@ -8,9 +8,9 @@ function count(text: string, char: string): number {
 }
 
 /**
- * Alle http(s)-Adressen im Text. Satzzeichen am Ende („Siehe https://a.de/.“)
- * gehören zum Satz, nicht zur Adresse. Schließende Klammern bleiben, wenn die
- * Adresse selbst eine öffnende enthält (z. B. Wikipedia-Artikel).
+ * All http(s) addresses in the text. Punctuation at the end ("See https://a.de/.")
+ * belongs to the sentence, not the address. Closing brackets stay if the
+ * address itself contains an opening one (e.g. Wikipedia articles).
  */
 export function findUrls(text: string): string[] {
   const result: string[] = [];
@@ -27,7 +27,7 @@ export function findUrls(text: string): string[] {
   return result;
 }
 
-/** Nur http(s); gibt die normalisierte Form zurück. */
+/** Only http(s); returns the normalized form. */
 export function normalizeUrl(raw: string): string | null {
   try {
     const url = new URL(raw.trim());

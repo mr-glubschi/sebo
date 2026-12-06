@@ -1,11 +1,11 @@
-//! Abruf fremder URLs mit SSRF-Schutz.
+//! Fetching foreign URLs with SSRF protection.
 //!
-//! Jede Verbindung läuft über einen eigenen DNS-Resolver, der nur erlaubte
-//! IP-Adressen zurückgibt. reqwest verbindet sich genau mit diesen Adressen,
-//! dadurch ist die geprüfte IP auch die verwendete (kein DNS-Rebinding
-//! zwischen Prüfung und Verbindung). Weiterleitungen werden einzeln verfolgt
-//! und jedes Ziel neu geprüft. IP-Adressen direkt in der URL werden vor dem
-//! Abruf geprüft, weil sie den Resolver nicht durchlaufen.
+//! Every connection goes through its own DNS resolver that only returns
+//! allowed IP addresses. reqwest connects to exactly these addresses, so
+//! the checked IP is also the one used (no DNS rebinding between check
+//! and connection). Redirects are followed one by one and every target is
+//! checked again. IP addresses directly in the URL are checked before the
+//! fetch because they do not pass through the resolver.
 
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -30,7 +30,7 @@ const USER_AGENT: &str = concat!(
 
 #[derive(Debug)]
 pub enum FetchError {
-    /// Ziel ist eine interne Adresse und `ALLOW_PRIVATE_URLS` ist aus.
+    /// The target is an internal address and `ALLOW_PRIVATE_URLS` is off.
     Blocked,
     TooLarge,
     Status(StatusCode),
@@ -40,8 +40,8 @@ pub enum FetchError {
 impl std::fmt::Display for FetchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Blocked => write!(f, "interne Adresse gesperrt"),
-            Self::TooLarge => write!(f, "Antwort zu groß"),
+            Self::Blocked => write!(f, "internal address blocked"),
+            Self::TooLarge => write!(f, "response too large"),
             Self::Status(status) => write!(f, "HTTP {status}"),
             Self::Other(message) => write!(f, "{message}"),
         }
@@ -53,7 +53,7 @@ struct BlockedError;
 
 impl std::fmt::Display for BlockedError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "interne Adresse gesperrt")
+        write!(f, "internal address blocked")
     }
 }
 
@@ -61,7 +61,7 @@ impl std::error::Error for BlockedError {}
 
 impl From<reqwest::Error> for FetchError {
     fn from(error: reqwest::Error) -> Self {
-        // Kam der Fehler von unserem Resolver?
+        // Did the error come from our resolver?
         let mut source: Option<&dyn std::error::Error> = Some(&error);
         while let Some(current) = source {
             if current.is::<BlockedError>() {
@@ -70,11 +70,11 @@ impl From<reqwest::Error> for FetchError {
             source = current.source();
         }
         if error.is_timeout() {
-            Self::Other("Zeitüberschreitung".into())
+            Self::Other("timeout".into())
         } else if error.is_connect() {
-            Self::Other("Verbindung fehlgeschlagen".into())
+            Self::Other("connection failed".into())
         } else {
-            Self::Other("Abruf fehlgeschlagen".into())
+            Self::Other("fetch failed".into())
         }
     }
 }
@@ -98,7 +98,7 @@ impl Fetcher {
             rustls::crypto::ring::default_provider(),
         ))
         .with_safe_default_protocol_versions()
-        .map_err(|error| format!("TLS-Einrichtung fehlgeschlagen: {error}"))?
+        .map_err(|error| format!("TLS setup failed: {error}"))?
         .with_root_certificates(roots)
         .with_no_client_auth();
 
@@ -111,7 +111,7 @@ impl Fetcher {
             .connect_timeout(TIMEOUT)
             .user_agent(USER_AGENT)
             .build()
-            .map_err(|error| format!("HTTP-Client konnte nicht erstellt werden: {error}"))?;
+            .map_err(|error| format!("Could not create HTTP client: {error}"))?;
 
         Ok(Self {
             client,
@@ -119,8 +119,8 @@ impl Fetcher {
         })
     }
 
-    /// Ruft `url` ab und folgt Weiterleitungen. Höchstens `max_bytes` werden
-    /// gelesen; bei `truncate` wird danach abgeschnitten, sonst ist es ein Fehler.
+    /// Fetches `url` and follows redirects. At most `max_bytes` are read;
+    /// with `truncate` the rest is cut off, otherwise it is an error.
     pub async fn get(
         &self,
         url: &Url,
@@ -144,10 +144,10 @@ impl Fetcher {
                     .headers()
                     .get(header::LOCATION)
                     .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| FetchError::Other("Weiterleitung ohne Ziel".into()))?;
+                    .ok_or_else(|| FetchError::Other("redirect without target".into()))?;
                 current = current
                     .join(location)
-                    .map_err(|_| FetchError::Other("ungültiges Weiterleitungsziel".into()))?;
+                    .map_err(|_| FetchError::Other("invalid redirect target".into()))?;
                 continue;
             }
             if !response.status().is_success() {
@@ -186,20 +186,20 @@ impl Fetcher {
                 body,
             });
         }
-        Err(FetchError::Other("zu viele Weiterleitungen".into()))
+        Err(FetchError::Other("too many redirects".into()))
     }
 }
 
-/// Prüft Schema und (bei IP-Literalen) die Adresse.
+/// Checks the scheme and (for IP literals) the address.
 pub fn check_url(url: &Url, allow_private: bool) -> Result<(), FetchError> {
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(FetchError::Other("nur http und https".into()));
+        return Err(FetchError::Other("only http and https".into()));
     }
     let ip = match url.host() {
         Some(Host::Ipv4(ip)) => IpAddr::V4(ip),
         Some(Host::Ipv6(ip)) => IpAddr::V6(ip),
         Some(Host::Domain(_)) => return Ok(()),
-        None => return Err(FetchError::Other("URL ohne Host".into())),
+        None => return Err(FetchError::Other("URL without host".into())),
     };
     if !allow_private && is_forbidden(ip) {
         return Err(FetchError::Blocked);
@@ -228,8 +228,8 @@ impl Resolve for GuardedResolver {
     }
 }
 
-/// Adressen, die SEBO ohne `ALLOW_PRIVATE_URLS` nicht abrufen darf:
-/// alles, was nicht eindeutig öffentlich ist.
+/// Addresses SEBO may not fetch without `ALLOW_PRIVATE_URLS`:
+/// everything that is not clearly public.
 pub fn is_forbidden(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => is_forbidden_v4(ip),
@@ -242,7 +242,7 @@ fn is_forbidden_v4(ip: Ipv4Addr) -> bool {
     ip.is_unspecified()
         || ip.is_loopback()
         || ip.is_private()
-        || ip.is_link_local() // 169.254.0.0/16, auch 169.254.169.254
+        || ip.is_link_local() // 169.254.0.0/16, including 169.254.169.254
         || ip.is_broadcast()
         || ip.is_documentation()
         || ip.is_multicast()
@@ -250,12 +250,12 @@ fn is_forbidden_v4(ip: Ipv4Addr) -> bool {
         || (a == 100 && (64..128).contains(&b)) // 100.64.0.0/10 CGNAT
         || (a == 192 && b == 0 && c == 0) // 192.0.0.0/24
         || (a == 198 && (b == 18 || b == 19)) // 198.18.0.0/15
-        || a >= 240 // 240.0.0.0/4 reserviert
+        || a >= 240 // 240.0.0.0/4 reserved
 }
 
 fn is_forbidden_v6(ip: Ipv6Addr) -> bool {
     let segments = ip.segments();
-    // Eingebettete IPv4-Adressen nach den IPv4-Regeln prüfen.
+    // Check embedded IPv4 addresses with the IPv4 rules.
     if let Some(v4) = ip.to_ipv4_mapped() {
         return is_forbidden_v4(v4);
     }
@@ -267,7 +267,7 @@ fn is_forbidden_v6(ip: Ipv6Addr) -> bool {
         return is_forbidden_v4(embedded_v4(segments[6], segments[7]));
     }
     if segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2] == 0x0001 {
-        // Lokale NAT64-Präfixe 64:ff9b:1::/48 (RFC 8215), Lage der IPv4 variabel.
+        // Local NAT64 prefixes 64:ff9b:1::/48 (RFC 8215), IPv4 position varies.
         return true;
     }
     if segments[0] == 0x2002 {
@@ -277,11 +277,11 @@ fn is_forbidden_v6(ip: Ipv6Addr) -> bool {
     ip.is_unspecified()
         || ip.is_loopback()
         || ip.is_multicast()
-        || segments[..6] == [0, 0, 0, 0, 0, 0] // IPv4-kompatibel ::/96
+        || segments[..6] == [0, 0, 0, 0, 0, 0] // IPv4-compatible ::/96
         || (segments[0] & 0xfe00) == 0xfc00 // fc00::/7 Unique Local
         || (segments[0] & 0xffc0) == 0xfe80 // fe80::/10 Link-Local
         || (segments[0] & 0xffc0) == 0xfec0 // fec0::/10 Site-Local
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8) // Dokumentation
+        || (segments[0] == 0x2001 && segments[1] == 0x0db8) // documentation
         || (segments[0] == 0x2001 && segments[1] == 0x0000) // Teredo
 }
 
@@ -294,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn interne_adressen_gesperrt() {
+    fn internal_addresses_blocked() {
         for ip in [
             "127.0.0.1",
             "10.1.2.3",
@@ -317,12 +317,12 @@ mod tests {
             "::192.168.1.1",
             "64:ff9b:1::808:808",
         ] {
-            assert!(forbidden(ip), "{ip} sollte gesperrt sein");
+            assert!(forbidden(ip), "{ip} should be blocked");
         }
     }
 
     #[test]
-    fn oeffentliche_adressen_erlaubt() {
+    fn public_addresses_allowed() {
         for ip in [
             "1.1.1.1",
             "8.8.8.8",
@@ -331,12 +331,12 @@ mod tests {
             "::ffff:8.8.8.8",
             "64:ff9b::0808:0808",
         ] {
-            assert!(!forbidden(ip), "{ip} sollte erlaubt sein");
+            assert!(!forbidden(ip), "{ip} should be allowed");
         }
     }
 
     #[test]
-    fn ip_literale_in_urls() {
+    fn ip_literals_in_urls() {
         let check = |url: &str, allow| check_url(&Url::parse(url).unwrap(), allow);
         assert!(matches!(
             check("http://192.168.1.1/", false),
@@ -355,10 +355,10 @@ mod tests {
         assert!(check("ftp://example.com/", false).is_err());
     }
 
-    /// Braucht Internet: `cargo test -- --ignored`.
+    /// Needs internet: `cargo test -- --ignored`.
     #[tokio::test]
     #[ignore]
-    async fn echter_abruf_ueber_https() {
+    async fn real_fetch_over_https() {
         let fetcher = Fetcher::new(false).unwrap();
         let url = Url::parse("https://www.rust-lang.org/").unwrap();
         let response = fetcher
@@ -366,11 +366,11 @@ mod tests {
             .await
             .unwrap();
         let html = String::from_utf8_lossy(&response.body);
-        assert!(html.contains("<title>"), "kein HTML erhalten");
+        assert!(html.contains("<title>"), "no HTML received");
     }
 
     #[tokio::test]
-    async fn resolver_sperrt_localhost() {
+    async fn resolver_blocks_localhost() {
         let fetcher = Fetcher::new(false).unwrap();
         let url = Url::parse("http://localhost:9/").unwrap();
         let result = fetcher.get(&url, "*/*", 1000, true).await;

@@ -1,4 +1,4 @@
-// Kurze Hinweise unten am Bildschirm.
+// Short notices at the bottom of the screen.
 
 export interface Toast {
   id: number;

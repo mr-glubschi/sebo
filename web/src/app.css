@@ -1,7 +1,7 @@
 :root {
   /* Catppuccin, https://catppuccin.com/palette/
-     light-dark(Latte, Mocha): welcher Wert gilt, bestimmt color-scheme (System oder
-     über data-theme auf <html> erzwungen, siehe theme.svelte.ts). */
+     light-dark(Latte, Mocha): color-scheme decides which value applies (system or
+     forced via data-theme on <html>, see theme.svelte.ts). */
   color-scheme: light dark;
   --ctp-rosewater: light-dark(#dc8a78, #f5e0dc);
   --ctp-flamingo: light-dark(#dd7878, #f2cdcd);
@@ -30,7 +30,7 @@
   --ctp-mantle: light-dark(#e6e9ef, #181825);
   --ctp-crust: light-dark(#dce0e8, #11111b);
 
-  /* Rollen nach dem Catppuccin-Styleguide */
+  /* Roles according to the Catppuccin style guide */
   --bg: var(--ctp-mantle);
   --surface: var(--ctp-base);
   --text: var(--ctp-text);
@@ -58,9 +58,9 @@
     color-mix(in srgb, var(--ctp-mauve) 30%, transparent)
   );
   --text-selection: color-mix(in srgb, var(--ctp-overlay2) 30%, transparent);
-  /* Schatten und Abdunkelung: Mocha Crust */
+  /* Shadow and dimming: Mocha Crust */
   --shadow: #11111b;
-  /* Fläche hinter Favicons: viele sind für helle Seiten gemacht (Latte Base) */
+  /* Surface behind favicons: many are made for light pages (Latte Base) */
   --icon-bg: #eff1f5;
   --radius: 10px;
   /* Ordnerfarben (folderColors.ts) */
@@ -115,7 +115,7 @@ select {
   width: 100%;
   padding: 0.6rem 0.75rem;
   font: inherit;
-  /* 16px verhindert das automatische Hineinzoomen auf iOS */
+  /* 16px prevents automatic zooming in on iOS */
   font-size: max(1rem, 16px);
   color: var(--text);
   background: var(--bg);
@@ -204,14 +204,14 @@ label select {
   width: 100%;
 }
 
-/* Während des Ziehens keine Textauswahl, Zeiger überall gleich */
+/* No text selection while dragging, same cursor everywhere */
 html.dragging,
 html.dragging * {
   user-select: none;
   cursor: grabbing !important;
 }
 
-/* Ablageziel unter dem Zeiger */
+/* Drop target under the pointer */
 [data-drop].drop-over {
   background: var(--drop) !important;
   outline: 2px solid var(--accent);

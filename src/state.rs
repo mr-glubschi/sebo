@@ -9,15 +9,15 @@ use crate::{config::Config, db::Db, net::Fetcher, pending::Pending, security::Lo
 pub struct AppState {
     pub db: Db,
     pub config: Arc<Config>,
-    /// Hält die Wartezeiten nach Fehlversuchen. Logins und Bestätigungen
-    /// laufen nacheinander, damit parallele Versuche sie nicht umgehen.
+    /// Holds the delays after failed attempts. Logins and confirmations
+    /// run one after another so parallel attempts cannot bypass them.
     pub login: Arc<Mutex<LoginGuard>>,
-    /// Laufende Registrierungen und TOTP-Wechsel (nur im Speicher).
+    /// Ongoing registrations and TOTP changes (in memory only).
     pub pending: Arc<Mutex<Pending>>,
-    /// Abruf fremder Seiten mit SSRF-Schutz.
+    /// Fetches foreign pages with SSRF protection.
     pub fetcher: Arc<Fetcher>,
-    /// Weckt den Hintergrund-Abruf, wenn es neue Bookmarks gibt.
+    /// Wakes the background fetch when there are new bookmarks.
     pub worker: Arc<Notify>,
-    /// Ablage der Vorschaubilder und Favicons.
+    /// Storage for preview images and favicons.
     pub images_dir: PathBuf,
 }

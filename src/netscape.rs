@@ -1,8 +1,8 @@
-//! Import und Export im Netscape-Bookmark-Format (wie es alle Browser kennen).
+//! Import and export in the Netscape bookmark format (known to all browsers).
 //!
-//! Aufbau: `<DL>` enthält `<DT>`-Einträge; ein Ordner ist `<DT><H3>Name</H3><DL>…</DL>`,
-//! ein Bookmark `<DT><A HREF="…" ADD_DATE="…">Titel</A>`. Der HTML-Parser ordnet
-//! die `<DL>` je nach Datei innerhalb oder neben dem `<DT>` ein; beides wird verstanden.
+//! Structure: `<DL>` contains `<DT>` entries; a folder is `<DT><H3>Name</H3><DL>…</DL>`,
+//! a bookmark `<DT><A HREF="…" ADD_DATE="…">Title</A>`. Depending on the file, the
+//! HTML parser puts the `<DL>` inside or next to the `<DT>`; both are understood.
 
 use std::fmt::Write;
 
@@ -10,10 +10,10 @@ use scraper::{ElementRef, Html};
 
 use crate::library::{Bookmark, Folder};
 
-/// Höchstzahl an Bookmarks bzw. Ordnern pro Import.
+/// Maximum number of bookmarks or folders per import.
 pub const MAX_BOOKMARKS: usize = 50_000;
 pub const MAX_FOLDERS: usize = 10_000;
-/// Tiefer verschachtelte Ordner werden in den Ordner auf dieser Ebene gelegt.
+/// Deeper nested folders are put into the folder on this level.
 pub const MAX_DEPTH: usize = 32;
 
 #[derive(Debug, Default, PartialEq)]
@@ -35,20 +35,20 @@ pub struct ImportBookmark {
 struct Counter {
     bookmarks: usize,
     folders: usize,
-    /// Einträge, die wegen der Grenzen weggelassen wurden.
+    /// Entries left out because of the limits.
     dropped: usize,
 }
 
-/// Höchste Rekursionstiefe beim Durchlaufen des Dokuments (zusätzlich zur
-/// Prüfung der Verschachtelung vor dem Parsen).
+/// Maximum recursion depth when walking the document (in addition to the
+/// nesting check before parsing).
 const MAX_RECURSION: usize = 2 * crate::meta::MAX_NESTING;
 
-/// Liest die Datei. Der Wurzelordner (ohne Namen) steht für die oberste Ebene.
-/// Zu tief verschachtelte Dokumente werden abgelehnt (Parser und Rekursion
-/// wären sonst angreifbar).
+/// Reads the file. The root folder (without a name) stands for the top level.
+/// Documents nested too deeply are rejected (parser and recursion
+/// would otherwise be vulnerable).
 pub fn parse(html: &str) -> Result<(ImportFolder, usize), &'static str> {
     if !crate::meta::nesting_within(html, crate::meta::MAX_NESTING) {
-        return Err("Die Datei ist zu tief verschachtelt.");
+        return Err("The file is nested too deeply.");
     }
     let document = Html::parse_document(html);
     let mut root = ImportFolder::default();
@@ -57,8 +57,8 @@ pub fn parse(html: &str) -> Result<(ImportFolder, usize), &'static str> {
     Ok((root, counter.dropped))
 }
 
-/// Durchläuft die Kinder von `element`. Gibt einen gerade per `<H3>` angelegten
-/// Ordner zurück, dessen `<DL>` noch nicht gefunden wurde (Index in `current.folders`).
+/// Walks the children of `element`. Returns a folder just created via `<H3>`
+/// whose `<DL>` has not been found yet (index into `current.folders`).
 fn walk(
     element: ElementRef,
     current: &mut ImportFolder,
@@ -77,8 +77,8 @@ fn walk(
     pending
 }
 
-/// Verarbeitet ein Element. `pending` ist ein gerade per `<H3>` angelegter
-/// Ordner (Index in `current.folders`), dessen `<DL>` noch folgen kann.
+/// Processes an element. `pending` is a folder just created via `<H3>`
+/// (index into `current.folders`) whose `<DL>` may still follow.
 fn visit(
     child: ElementRef,
     current: &mut ImportFolder,
@@ -90,7 +90,7 @@ fn visit(
     match child.value().name() {
         "h3" => {
             if counter.folders >= MAX_FOLDERS || depth >= MAX_DEPTH {
-                // Inhalt landet im aktuellen Ordner.
+                // Content goes into the current folder.
                 if counter.folders >= MAX_FOLDERS {
                     counter.dropped += 1;
                 }
@@ -106,9 +106,9 @@ fn visit(
             let index = current.folders.len() - 1;
             *pending = Some(index);
 
-            // Kaputte Dateien: Ein nicht geschlossenes <H3> enthält seine <DL>
-            // und alle folgenden Geschwister. Bis einschließlich der ersten <DL>
-            // gehört alles in diesen Ordner, der Rest in die aktuelle Ebene.
+            // Broken files: an unclosed <H3> contains its <DL> and all
+            // following siblings. Everything up to and including the first <DL>
+            // belongs into this folder, the rest into the current level.
             let mut list_seen = false;
             for inner in child.children().filter_map(ElementRef::wrap) {
                 if list_seen {
@@ -122,8 +122,8 @@ fn visit(
                         list_seen = true;
                         *pending = None;
                     } else if inner.value().name() == "a" {
-                        // Ein <A> in einer Überschrift ist eine Kopie eines nicht
-                        // geschlossenen Links davor, kein eigenes Bookmark.
+                        // An <A> in a heading is a copy of an unclosed link
+                        // before it, not a bookmark of its own.
                         for nested in inner.children().filter_map(ElementRef::wrap) {
                             visit(
                                 nested,
@@ -157,8 +157,8 @@ fn visit(
             }
         },
         "a" => {
-            // Kopie eines nicht geschlossenen <A>, die der Parser um folgende
-            // Einträge legt (kein eigener Text, nur Struktur): nur der Inhalt zählt.
+            // Copy of an unclosed <A> that the parser wraps around following
+            // entries (no text of its own, only structure): only the content counts.
             let own_text = child
                 .children()
                 .any(|node| node.value().as_text().is_some_and(|t| !t.trim().is_empty()));
@@ -176,8 +176,8 @@ fn visit(
                 counter.dropped += 1;
                 return;
             }
-            // Kopien desselben Links direkt hintereinander (entstehen beim
-            // Parsen nicht geschlossener <A>) nur einmal übernehmen.
+            // Copies of the same link directly after each other (created when
+            // parsing unclosed <A>) are taken over only once.
             let url = url.trim();
             if current.bookmarks.last().is_some_and(|last| last.url == url) {
                 return;
@@ -188,16 +188,16 @@ fn visit(
                 title: text(child),
                 add_date: date(child),
             });
-            // Kaputte Dateien: Ein nicht geschlossenes <A> enthält die folgenden
-            // Einträge. Deren Links nicht doppelt zählen, aber übernehmen.
+            // Broken files: an unclosed <A> contains the following entries.
+            // Do not count their links twice, but take them over.
             if child.children().any(|node| node.value().is_element()) {
                 for inner in child.children().filter_map(ElementRef::wrap) {
                     visit(inner, current, depth, level + 1, counter, pending);
                 }
             }
         }
-        // DT, P, DD, BODY usw.: Inhalt gehört zur selben Ebene. Ein darin
-        // angelegter Ordner kann seine DL als nächstes Geschwister haben.
+        // DT, P, DD, BODY etc.: content belongs to the same level. A folder
+        // created in it may have its DL as the next sibling.
         _ => {
             if let Some(index) = walk(child, current, depth, level + 1, counter) {
                 *pending = Some(index);
@@ -206,8 +206,8 @@ fn visit(
     }
 }
 
-/// Name eines Ordners: nur der eigene Text des <H3>, nicht der von
-/// versehentlich darin liegenden Elementen.
+/// Name of a folder: only the own text of the <H3>, not that of
+/// elements accidentally inside it.
 fn heading_text(element: ElementRef) -> String {
     let own: String = element
         .children()
@@ -217,14 +217,14 @@ fn heading_text(element: ElementRef) -> String {
     if own.is_empty() { text(element) } else { own }
 }
 
-/// Liest die Datei als UTF-8. Ältere Exporte (Internet Explorer, Netscape)
-/// sind oft Windows-1252 bzw. ISO-8859-1 kodiert: Ist die Datei kein
-/// gültiges UTF-8, wird sie so gelesen.
+/// Reads the file as UTF-8. Older exports (Internet Explorer, Netscape)
+/// are often encoded as Windows-1252 or ISO-8859-1: if the file is not
+/// valid UTF-8, it is read that way.
 pub fn decode(bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return text.strip_prefix('\u{feff}').unwrap_or(text).to_string();
     }
-    // Windows-1252: 0x80–0x9F weichen von ISO-8859-1 ab.
+    // Windows-1252: 0x80–0x9F differ from ISO-8859-1.
     const HIGH: [char; 32] = [
         '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}',
         '\u{2021}', '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}',
@@ -250,7 +250,7 @@ fn text(element: ElementRef) -> String {
         .join(" ")
 }
 
-/// `ADD_DATE` in Sekunden. Manche Programme schreiben Millisekunden oder Mikrosekunden.
+/// `ADD_DATE` in seconds. Some programs write milliseconds or microseconds.
 fn date(element: ElementRef) -> Option<i64> {
     let mut value: i64 = element.value().attr("add_date")?.trim().parse().ok()?;
     while value > 100_000_000_000 {
@@ -259,11 +259,11 @@ fn date(element: ElementRef) -> Option<i64> {
     (value > 0).then_some(value)
 }
 
-/// Schreibt alle Ordner und Bookmarks. Alle Texte werden HTML-maskiert.
+/// Writes all folders and bookmarks. All texts are HTML-escaped.
 pub fn export(folders: &[Folder], bookmarks: &[Bookmark]) -> String {
     let mut out = String::from(
         "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n\
-         <!-- Exportiert aus SEBO. -->\n\
+         <!-- Exported from SEBO. -->\n\
          <META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n\
          <TITLE>Bookmarks</TITLE>\n\
          <H1>Bookmarks</H1>\n",
@@ -282,7 +282,7 @@ fn write_level(
     let indent = "    ".repeat(depth);
     out.push_str(&indent);
     out.push_str("<DL><p>\n");
-    // Schutz gegen Zyklen in beschädigten Daten.
+    // Protection against cycles in damaged data.
     if depth < 256 {
         for folder in folders.iter().filter(|f| f.parent_id == parent) {
             let _ = writeln!(
@@ -333,44 +333,44 @@ mod tests {
 <TITLE>Bookmarks</TITLE>
 <H1>Bookmarks Menu</H1>
 <DL><p>
-    <DT><A HREF="https://oben.example/" ADD_DATE="1700000000">Oben</A>
-    <DT><H3 ADD_DATE="1600000000">Entwicklung</H3>
+    <DT><A HREF="https://top.example/" ADD_DATE="1700000000">Top</A>
+    <DT><H3 ADD_DATE="1600000000">Development</H3>
     <DL><p>
         <DT><A HREF="https://www.rust-lang.org/" ADD_DATE="1700000001123">Rust &amp; Co</A>
-        <DT><H3>Leer</H3>
+        <DT><H3>Empty</H3>
         <DL><p>
         </DL><p>
-        <DT><H3>Tief</H3>
+        <DT><H3>Deep</H3>
         <DL><p>
-            <DT><A HREF="javascript:alert(1)">Böse</A>
-            <DT><A HREF="place:sort=8">Firefox-Abfrage</A>
+            <DT><A HREF="javascript:alert(1)">Evil</A>
+            <DT><A HREF="place:sort=8">Firefox query</A>
         </DL><p>
     </DL><p>
-    <DT><A>ohne Adresse</A>
+    <DT><A>no address</A>
 </DL>"#;
 
     #[test]
-    fn liest_ordnerstruktur() {
+    fn reads_folder_structure() {
         let (root, dropped) = parse(FIREFOX).unwrap();
         assert_eq!(dropped, 0);
         assert_eq!(root.bookmarks.len(), 1);
-        assert_eq!(root.bookmarks[0].url, "https://oben.example/");
+        assert_eq!(root.bookmarks[0].url, "https://top.example/");
         assert_eq!(root.bookmarks[0].add_date, Some(1_700_000_000));
         assert_eq!(root.folders.len(), 1);
         let dev = &root.folders[0];
-        assert_eq!(dev.name, "Entwicklung");
+        assert_eq!(dev.name, "Development");
         assert_eq!(dev.add_date, Some(1_600_000_000));
         assert_eq!(dev.bookmarks[0].title, "Rust & Co");
-        // Millisekunden werden zu Sekunden
+        // Milliseconds become seconds
         assert_eq!(dev.bookmarks[0].add_date, Some(1_700_000_001));
         let names: Vec<_> = dev.folders.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["Leer", "Tief"]);
+        assert_eq!(names, ["Empty", "Deep"]);
         assert_eq!(dev.folders[1].bookmarks.len(), 2);
     }
 
     #[test]
-    fn dl_neben_dt_wird_erkannt() {
-        // Manche Programme schließen das DT, die DL steht dann daneben.
+    fn dl_next_to_dt_is_recognized() {
+        // Some programs close the DT, the DL is then next to it.
         let html = "<DL><DT><H3>A</H3></DT><DL><DT><A HREF='https://a.example/'>a</A></DT></DL>\
                     <DT><A HREF='https://b.example/'>b</A></DT></DL>";
         let (root, _) = parse(html).unwrap();
@@ -380,12 +380,12 @@ mod tests {
     }
 
     #[test]
-    fn begrenzt_tiefe() {
+    fn limits_depth() {
         let mut html = String::new();
         for i in 0..(MAX_DEPTH + 10) {
             let _ = write!(html, "<DL><DT><H3>{i}</H3>");
         }
-        html.push_str("<DL><DT><A HREF='https://tief.example/'>x</A></DL>");
+        html.push_str("<DL><DT><A HREF='https://deep.example/'>x</A></DL>");
         let (root, _) = parse(&html).unwrap();
         let mut depth = 0;
         let mut folder = &root;
@@ -394,12 +394,12 @@ mod tests {
             depth += 1;
         }
         assert_eq!(depth, MAX_DEPTH);
-        assert_eq!(folder.bookmarks[0].url, "https://tief.example/");
+        assert_eq!(folder.bookmarks[0].url, "https://deep.example/");
     }
 
     #[test]
-    fn kaputtes_html() {
-        let html = "<DL><p><DT><H3>Offen<DL><DT><A HREF=\"http://10.3.0.1/\">ohne Ende                    <DT><A HREF=http://10.3.0.2/>ohne Anführung</a></DL>                    <DT><H3>Noch</H3><DL><DT><A HREF=\"http://10.3.0.3/\">drin";
+    fn broken_html() {
+        let html = "<DL><p><DT><H3>Open<DL><DT><A HREF=\"http://10.3.0.1/\">no end                    <DT><A HREF=http://10.3.0.2/>no quotes</a></DL>                    <DT><H3>More</H3><DL><DT><A HREF=\"http://10.3.0.3/\">inside";
         let (root, _) = parse(html).unwrap();
         let mut urls = Vec::new();
         let mut names = Vec::new();
@@ -416,8 +416,8 @@ mod tests {
             urls,
             ["http://10.3.0.1/", "http://10.3.0.2/", "http://10.3.0.3/"]
         );
-        assert_eq!(names[0], "Offen");
-        assert!(names.contains(&"Noch"));
+        assert_eq!(names[0], "Open");
+        assert!(names.contains(&"More"));
     }
 
     fn urls(folder: &ImportFolder) -> Vec<String> {
@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn offenes_h3_mit_geschwistern() {
+    fn unclosed_h3_with_siblings() {
         let html = r#"<DL><DT><H3>F21a<DL><DT><A HREF="http://a/">a</A></DL><DT><H3>F21b</H3><DL><DT><A HREF="http://b/">b</A></DL></DL>"#;
         let (root, _) = parse(html).unwrap();
         let names: Vec<_> = root.folders.iter().map(|f| f.name.as_str()).collect();
@@ -440,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn offene_links_werden_nicht_doppelt_gezaehlt() {
+    fn unclosed_links_are_not_counted_twice() {
         let html = r#"<DL><DT><H3>F22a</H3><DL><DT><A HREF="http://a/">a<DT><A HREF="http://b/">b</DL><DT><H3>F22b</H3><DL><DT><A HREF="http://c/">c</A></DL></DL>"#;
         let (root, _) = parse(html).unwrap();
         let mut all = Vec::new();
@@ -456,14 +456,14 @@ mod tests {
     }
 
     #[test]
-    fn zeichensatz() {
+    fn charset() {
         assert_eq!(decode("Grüße".as_bytes()), "Grüße");
         assert_eq!(decode(b"Gr\xfc\xdfe aus K\xf6ln \x80"), "Grüße aus Köln €");
         assert_eq!(decode("\u{feff}<DL>".as_bytes()), "<DL>");
     }
 
     #[test]
-    fn tiefe_dateien_werden_abgelehnt() {
+    fn deep_files_are_rejected() {
         assert!(parse(&"<div>".repeat(10_000)).is_err());
         assert!(parse(&"<dl>".repeat(10_000)).is_err());
         let started = std::time::Instant::now();
@@ -472,12 +472,12 @@ mod tests {
     }
 
     #[test]
-    fn export_maskiert_und_ist_wieder_lesbar() {
+    fn export_escapes_and_can_be_read_back() {
         let folders = vec![Folder {
             id: 1,
             parent_id: None,
             group_id: None,
-            name: "<Ordner> & \"Zitat\"".into(),
+            name: "<Folder> & \"Quote\"".into(),
             icon: None,
             color: None,
             position: 0,
@@ -511,7 +511,7 @@ mod tests {
         assert!(html.contains("x=1&amp;y=&quot;2&quot;"));
 
         let (root, _) = parse(&html).unwrap();
-        assert_eq!(root.folders[0].name, "<Ordner> & \"Zitat\"");
+        assert_eq!(root.folders[0].name, "<Folder> & \"Quote\"");
         assert_eq!(
             root.folders[0].bookmarks[0].url,
             "https://a.example/?x=1&y=\"2\""

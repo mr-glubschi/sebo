@@ -4,7 +4,7 @@
   import UsernameInput from "./UsernameInput.svelte";
 
   interface Props {
-    /** Können sich neue Benutzer selbst ein Konto erstellen? */
+    /** Can new users create an account themselves? */
     registration: boolean;
     onSuccess: (recoveryCodes: string[] | undefined) => void;
   }
@@ -47,12 +47,12 @@
       <UsernameInput bind:value={username} />
 
       <label>
-        Passwort
+        Password
         <input type="password" bind:value={password} autocomplete="current-password" required />
       </label>
 
       <label>
-        Code aus der App oder Wiederherstellungscode
+        Code from the app or recovery code
         <input
           type="text"
           bind:value={code}
@@ -68,14 +68,14 @@
         <p class="error" role="alert">{error}</p>
       {/if}
 
-      <button type="submit" disabled={busy}>{busy ? "Anmelden …" : "Anmelden"}</button>
+      <button type="submit" disabled={busy}>{busy ? "Signing in …" : "Sign in"}</button>
     </form>
 
     {#if registration}
       <div class="register">
-        <span>Noch kein Konto?</span>
+        <span>No account yet?</span>
         <button type="button" class="secondary" onclick={() => (registering = true)}>
-          Konto erstellen
+          Create account
         </button>
       </div>
     {/if}
