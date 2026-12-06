@@ -116,4 +116,12 @@ Self-hosted bookmark manager in the style of Raindrop, deliberately reduced to t
 - Frontend with hot reload: `cd web && npm run dev`, proxies `/api` to `127.0.0.1:8080`.
 - Before every commit: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo deny check`, in `web/`: `npm run check` and `npm test`.
 - TypeScript stays on version 6 until `svelte-check` supports TypeScript 7 without workarounds.
-- Updates come via Dependabot. Release: push a tag `vX.Y.Z`, GitHub Actions builds and publishes the image.
+- Updates come via Dependabot.
+
+## Releases
+
+- Versions follow SemVer; what needs a new major version is described under "Technology" (image tags).
+- A PR that changes the shipped app (features, fixes, behavior) bumps the version in `Cargo.toml`, `Cargo.lock`, `web/package.json` and `web/package-lock.json` in the same PR and names it in the title, e.g. `Folder colors (v2.2.0)`.
+- CI-, Dependabot- and docs-only PRs get no version of their own; their changes ship with the next release.
+- After the merge: tag `vX.Y.Z` on `main` and push it, then create the GitHub release with release notes (`gh release create`).
+- The tag is the deployment: `release.yml` builds and publishes the image, and installations on `latest` update automatically.
