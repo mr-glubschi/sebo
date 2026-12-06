@@ -476,6 +476,7 @@ mod tests {
         let folders = vec![Folder {
             id: 1,
             parent_id: None,
+            group_id: None,
             name: "<Ordner> & \"Zitat\"".into(),
             icon: None,
             color: None,
@@ -485,6 +486,7 @@ mod tests {
         let bookmark = |id, folder_id, url: &str, title: &str| Bookmark {
             id,
             folder_id,
+            group_id: None,
             url: url.into(),
             title: title.into(),
             image: None,

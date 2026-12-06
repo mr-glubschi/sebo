@@ -15,7 +15,7 @@ use tower_http::compression::CompressionLayer;
 use crate::{
     api::ApiError,
     crypto, db,
-    library::{self, BookmarkUpdate, DeleteContents, LibraryError},
+    library::{self, BookmarkUpdate, DeleteContents, LibraryError, Place},
     netscape,
     session::Authenticated,
     state::AppState,
@@ -86,11 +86,11 @@ where
 /// den letzten Stand mit (`If-None-Match`), kommt bei unveränderten Daten
 /// nur 304 zurück. Die Antwort wird trotzdem nicht im Browser gespeichert.
 async fn load(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let library = with_db(&state, |conn| library::load(conn)).await?;
+    let library = with_db(&state, move |conn| library::load(conn, user)).await?;
     let body = serde_json::to_vec(&library).map_err(ApiError::internal)?;
     let etag = format!("\"{}\"", &crypto::sha256_hex(&body)[..32]);
     let unchanged = headers
@@ -118,15 +118,25 @@ async fn load(
 struct CreateFolder {
     name: String,
     parent_id: Option<i64>,
+    /// Ohne `parent_id`: oberste Ebene dieser Gruppe statt der eigenen.
+    group_id: Option<i64>,
 }
 
 async fn create_folder(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<CreateFolder>,
 ) -> Result<(StatusCode, Json<library::Folder>), ApiError> {
     let folder = with_db(&state, move |conn| {
-        library::create_folder(conn, &input.name, input.parent_id)
+        library::create_folder(
+            conn,
+            user,
+            &input.name,
+            Place {
+                folder_id: input.parent_id,
+                group_id: input.group_id,
+            },
+        )
     })
     .await?;
     Ok((StatusCode::CREATED, Json(folder)))
@@ -137,6 +147,8 @@ struct UpdateFolder {
     name: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     parent_id: Option<Option<i64>>,
+    /// Zusammen mit `parent_id: null`: oberste Ebene dieser Gruppe.
+    group_id: Option<i64>,
     /// `null` = wieder das Standard-Symbol.
     #[serde(default, deserialize_with = "double_option")]
     icon: Option<Option<String>>,
@@ -146,7 +158,7 @@ struct UpdateFolder {
 }
 
 async fn update_folder(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     Json(input): Json<UpdateFolder>,
@@ -156,11 +168,14 @@ async fn update_folder(
         let tx = conn.transaction()?;
         let change = library::FolderUpdate {
             name: input.name.as_deref(),
-            parent_id: input.parent_id,
+            parent: input.parent_id.map(|folder_id| Place {
+                folder_id,
+                group_id: input.group_id,
+            }),
             icon: input.icon.as_ref().map(Option::as_deref),
             color: input.color.as_ref().map(Option::as_deref),
         };
-        let folder = library::update_folder(&tx, id, change)?;
+        let folder = library::update_folder(&tx, user, id, change)?;
         tx.commit()?;
         Ok(folder)
     })
@@ -186,14 +201,14 @@ fn delete_contents(value: &str) -> Result<DeleteContents, ApiError> {
 }
 
 async fn delete_folder(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     Query(query): Query<DeleteFolderQuery>,
 ) -> Result<StatusCode, ApiError> {
     let contents = delete_contents(&query.contents)?;
     let deleted = with_db(&state, move |conn| {
-        library::delete_folder(conn, id, contents)
+        library::delete_folder(conn, user, id, contents)
     })
     .await?;
     library::remove_image_files(&state.images_dir, &deleted);
@@ -207,13 +222,13 @@ struct DeleteFolders {
 }
 
 async fn delete_folders(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<DeleteFolders>,
 ) -> Result<StatusCode, ApiError> {
     let contents = delete_contents(&input.contents)?;
     let deleted = with_db(&state, move |conn| {
-        library::delete_folders(conn, &input.ids, contents)
+        library::delete_folders(conn, user, &input.ids, contents)
     })
     .await?;
     library::remove_image_files(&state.images_dir, &deleted);
@@ -223,17 +238,23 @@ async fn delete_folders(
 #[derive(Deserialize)]
 struct OrderFolders {
     parent_id: Option<i64>,
+    /// Ohne `parent_id`: oberste Ebene dieser Gruppe statt der eigenen.
+    group_id: Option<i64>,
     /// Alle Ordner der Ebene in der gewünschten Reihenfolge.
     ids: Vec<i64>,
 }
 
 async fn order_folders(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<OrderFolders>,
 ) -> Result<StatusCode, ApiError> {
     with_db(&state, move |conn| {
-        library::order_folders(conn, input.parent_id, &input.ids)
+        let place = Place {
+            folder_id: input.parent_id,
+            group_id: input.group_id,
+        };
+        library::order_folders(conn, user, place, &input.ids)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -246,12 +267,12 @@ struct MergeFolders {
 }
 
 async fn merge_folders(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<MergeFolders>,
 ) -> Result<Json<library::Folder>, ApiError> {
     let folder = with_db(&state, move |conn| {
-        library::merge_folders(conn, input.target, &input.sources)
+        library::merge_folders(conn, user, input.target, &input.sources)
     })
     .await?;
     Ok(Json(folder))
@@ -273,6 +294,8 @@ struct BulkBookmarks {
     /// Nur bei `move`: Zielordner, `null` = Unsortiert.
     #[serde(default, deserialize_with = "double_option")]
     folder_id: Option<Option<i64>>,
+    /// Nur bei `move` mit `folder_id: null`: „Unsortiert“ dieser Gruppe.
+    group_id: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -281,12 +304,15 @@ struct BulkResult {
 }
 
 async fn bulk_bookmarks(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<BulkBookmarks>,
 ) -> Result<Json<BulkResult>, ApiError> {
     let action = match (input.action, input.folder_id) {
-        (BulkActionName::Move, Some(folder_id)) => library::BulkAction::Move(folder_id),
+        (BulkActionName::Move, Some(folder_id)) => library::BulkAction::Move(Place {
+            folder_id,
+            group_id: input.group_id,
+        }),
         (BulkActionName::Move, None) => {
             return Err(ApiError::new(StatusCode::BAD_REQUEST, "folder_id fehlt"));
         }
@@ -296,7 +322,7 @@ async fn bulk_bookmarks(
     };
     let ids = input.ids;
     let (changed, deleted) = with_db(&state, move |conn| {
-        library::bulk_bookmarks(conn, &ids, action)
+        library::bulk_bookmarks(conn, user, &ids, action)
     })
     .await?;
     library::remove_image_files(&state.images_dir, &deleted);
@@ -308,15 +334,21 @@ struct CreateBookmark {
     url: String,
     title: Option<String>,
     folder_id: Option<i64>,
+    /// Ohne `folder_id`: „Unsortiert“ dieser Gruppe statt dem eigenen.
+    group_id: Option<i64>,
 }
 
 async fn create_bookmark(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Json(input): Json<CreateBookmark>,
 ) -> Result<(StatusCode, Json<library::Bookmark>), ApiError> {
     let bookmark = with_db(&state, move |conn| {
-        library::create_bookmark(conn, &input.url, input.title.as_deref(), input.folder_id)
+        let place = Place {
+            folder_id: input.folder_id,
+            group_id: input.group_id,
+        };
+        library::create_bookmark(conn, user, &input.url, input.title.as_deref(), place)
     })
     .await?;
     state.worker.notify_one();
@@ -329,11 +361,13 @@ struct UpdateBookmark {
     title: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     folder_id: Option<Option<i64>>,
+    /// Zusammen mit `folder_id: null`: „Unsortiert“ dieser Gruppe.
+    group_id: Option<i64>,
     favorite: Option<bool>,
 }
 
 async fn update_bookmark(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     Json(input): Json<UpdateBookmark>,
@@ -342,11 +376,14 @@ async fn update_bookmark(
         let update = BookmarkUpdate {
             url: input.url.as_deref(),
             title: input.title.as_deref(),
-            folder_id: input.folder_id,
+            place: input.folder_id.map(|folder_id| Place {
+                folder_id,
+                group_id: input.group_id,
+            }),
             favorite: input.favorite,
         };
         let tx = conn.transaction()?;
-        let outcome = library::update_bookmark(&tx, id, update)?;
+        let outcome = library::update_bookmark(&tx, user, id, update)?;
         tx.commit()?;
         Ok(outcome)
     })
@@ -361,31 +398,34 @@ async fn update_bookmark(
 }
 
 async fn delete_bookmark(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    with_db(&state, move |conn| library::delete_bookmark(conn, id)).await?;
+    with_db(&state, move |conn| library::delete_bookmark(conn, user, id)).await?;
     library::remove_image_files(&state.images_dir, &[id]);
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn refresh_bookmark(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<library::Bookmark>, ApiError> {
-    let bookmark = with_db(&state, move |conn| library::mark_for_refresh(conn, id)).await?;
+    let bookmark = with_db(&state, move |conn| {
+        library::mark_for_refresh(conn, user, id)
+    })
+    .await?;
     state.worker.notify_one();
     Ok(Json(bookmark))
 }
 
 async fn remove_image(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<library::Bookmark>, ApiError> {
-    let bookmark = with_db(&state, move |conn| library::remove_image(conn, id)).await?;
+    let bookmark = with_db(&state, move |conn| library::remove_image(conn, user, id)).await?;
     let _ = tokio::fs::remove_file(library::image_path(&state.images_dir, id)).await;
     Ok(Json(bookmark))
 }
@@ -419,7 +459,7 @@ async fn preview(
 
 /// Liefert ein gespeichertes Vorschaubild oder Favicon aus.
 async fn image(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiError> {
@@ -437,10 +477,7 @@ async fn image(
     }
     let id: i64 = id.parse().map_err(|_| not_found())?;
     // Nur Bilder ausliefern, die laut Datenbank zum Bookmark gehören.
-    let exists = state
-        .db
-        .call(move |conn| library::has_file(conn, id, icon))
-        .await?;
+    let exists = with_db(&state, move |conn| library::has_file(conn, user, id, icon)).await?;
     if !exists {
         return Err(not_found());
     }
@@ -459,11 +496,59 @@ async fn image(
     Ok(response.into_response())
 }
 
+/// Baut den Export-Baum: eigene Ordner und Bookmarks wie gespeichert, jede
+/// Gruppe als oberer Ordner mit ihrem Namen. Die Gruppen-Ordner bekommen
+/// negative IDs, damit sie sich nicht mit echten Ordnern überschneiden.
+fn export_tree(library: library::Library) -> (Vec<library::Folder>, Vec<library::Bookmark>) {
+    let mut folders: Vec<library::Folder> = library
+        .groups
+        .iter()
+        .map(|group| library::Folder {
+            id: -group.id,
+            parent_id: None,
+            group_id: Some(group.id),
+            name: group.name.clone(),
+            icon: None,
+            color: None,
+            // Nach den eigenen Ordnern.
+            position: i64::MAX,
+            created_at: group.created_at,
+        })
+        .collect();
+    folders.sort_by_key(|folder| folder.name.to_lowercase());
+    let mut own: Vec<library::Folder> = library
+        .folders
+        .into_iter()
+        .map(|mut folder| {
+            if folder.parent_id.is_none()
+                && let Some(group) = folder.group_id
+            {
+                folder.parent_id = Some(-group);
+            }
+            folder
+        })
+        .collect();
+    own.append(&mut folders);
+    let bookmarks = library
+        .bookmarks
+        .into_iter()
+        .map(|mut bookmark| {
+            if bookmark.folder_id.is_none()
+                && let Some(group) = bookmark.group_id
+            {
+                bookmark.folder_id = Some(-group);
+            }
+            bookmark
+        })
+        .collect();
+    (own, bookmarks)
+}
+
 /// Größte Importdatei (Browser-Exporte mit eingebetteten Favicons können groß sein).
 const MAX_IMPORT_BYTES: usize = 20 * 1024 * 1024;
 
 async fn import(
-    _: Authenticated,
+    Authenticated(user): Authenticated,
     State(state): State<AppState>,
     body: Bytes,
 ) -> Result<Json<library::ImportResult>, ApiError> {
@@ -482,7 +567,10 @@ async fn import(
             "Keine Bookmarks gefunden. Erwartet wird eine HTML-Exportdatei eines Browsers.",
         ));
     }
-    let result = with_db(&state, move |conn| library::import(conn, &root, dropped)).await?;
+    let result = with_db(&state, move |conn| {
+        library::import(conn, user, &root, dropped)
+    })
+    .await?;
     tracing::info!(
         "Import: {} Bookmarks, {} Ordner, {} doppelt, {} ungültig",
         result.bookmarks,
@@ -494,9 +582,13 @@ async fn import(
     Ok(Json(result))
 }
 
-async fn export(_: Authenticated, State(state): State<AppState>) -> Result<Response, ApiError> {
-    let library = with_db(&state, |conn| library::load(conn)).await?;
-    let html = netscape::export(&library.folders, &library.bookmarks);
+async fn export(
+    Authenticated(user): Authenticated,
+    State(state): State<AppState>,
+) -> Result<Response, ApiError> {
+    let library = with_db(&state, move |conn| library::load(conn, user)).await?;
+    let (folders, bookmarks) = export_tree(library);
+    let html = netscape::export(&folders, &bookmarks);
     let filename = format!("sebo-bookmarks-{}.html", db::date_string(db::now_secs()));
     let mut response = Response::new(Body::from(html));
     let headers = response.headers_mut();
@@ -538,9 +630,28 @@ mod tests {
 
     const ORIGIN: &str = "http://sebo.test";
 
+    /// Meldet „anna“ an (legt sie beim ersten Mal an).
     async fn login(state: &AppState) -> String {
-        let token = state.db.call(|conn| session::create(conn)).await.unwrap();
+        let user = anna(state).await;
+        let token = state
+            .db
+            .call(move |conn| session::create(conn, user))
+            .await
+            .unwrap();
         format!("sebo_session={token}")
+    }
+
+    async fn anna(state: &AppState) -> i64 {
+        state
+            .db
+            .call(|conn| {
+                if let Some(id) = crate::users::find_id(conn, "anna")? {
+                    return Ok::<_, rusqlite::Error>(id);
+                }
+                Ok(crate::users::tests::add(conn, "anna"))
+            })
+            .await
+            .unwrap()
     }
 
     fn request(method: &str, path: &str, cookie: &str, body: Option<Value>) -> Request<Body> {
@@ -571,9 +682,10 @@ mod tests {
     }
 
     async fn stored(state: &AppState, id: i64) -> library::Bookmark {
+        let user = anna(state).await;
         state
             .db
-            .call(move |conn| library::get_bookmark(conn, id).map_err(|e| e.to_string()))
+            .call(move |conn| library::get_bookmark(conn, user, id).map_err(|e| e.to_string()))
             .await
             .unwrap()
     }
@@ -1133,5 +1245,111 @@ mod tests {
         let (status, changed, _) = get(Some(etag.clone())).await;
         assert_eq!(status, StatusCode::OK);
         assert_ne!(changed, etag);
+    }
+
+    #[tokio::test]
+    async fn fremde_bilder_und_daten_ueber_die_api() {
+        let state = test_state().await;
+        let anna_cookie = login(&state).await;
+        let ben = crate::api::tests::add_user(&state, "ben", true).await;
+        let ben_cookie = crate::api::tests::cookie_for(&state, ben).await;
+        let (site, _) = test_site().await;
+        let (_, bookmark) = call(
+            &state,
+            "POST",
+            "/api/bookmarks",
+            &anna_cookie,
+            Some(json!({ "url": format!("{site}/") })),
+        )
+        .await;
+        let id = bookmark["id"].as_i64().unwrap();
+        crate::worker::process(&state, id).await;
+        let image = stored(&state, id).await.image.unwrap();
+
+        // Anna sieht ihr Bild, Ben bekommt für dieselbe Adresse 404.
+        let (status, _) = call(&state, "GET", &image, &anna_cookie, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = call(&state, "GET", &image, &ben_cookie, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Bibliothek und Export von Ben enthalten nichts von Anna.
+        let (_, library) = call(&state, "GET", "/api/library", &ben_cookie, None).await;
+        assert_eq!(library["bookmarks"], json!([]));
+        let response = crate::web::router(state.clone())
+            .oneshot(request_get("/api/export", &ben_cookie))
+            .await
+            .unwrap();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(!String::from_utf8_lossy(&body).contains(&site));
+
+        // Ändern, Löschen, Neu abrufen und Bild entfernen fremder Einträge: 404.
+        let path = format!("/api/bookmarks/{id}");
+        for (method, target) in [
+            ("PATCH", path.clone()),
+            ("DELETE", path.clone()),
+            ("POST", format!("{path}/refresh")),
+            ("DELETE", format!("{path}/image")),
+        ] {
+            let (status, _) = call(
+                &state,
+                method,
+                &target,
+                &ben_cookie,
+                Some(json!({ "title": "x" })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{method} {target}");
+        }
+        assert_eq!(stored(&state, id).await.title, "Testseite");
+        assert!(library::image_path(&state.images_dir, id).exists());
+    }
+
+    #[tokio::test]
+    async fn export_enthaelt_gruppen_als_ordner() {
+        let state = test_state().await;
+        let cookie = login(&state).await;
+        let (_, group) = call(
+            &state,
+            "POST",
+            "/api/groups",
+            &cookie,
+            Some(json!({ "name": "Familie & Co" })),
+        )
+        .await;
+        let group_id = group["id"].as_i64().unwrap();
+        let (_, folder) = call(
+            &state,
+            "POST",
+            "/api/folders",
+            &cookie,
+            Some(json!({ "name": "Ferien", "group_id": group_id })),
+        )
+        .await;
+        for body in [
+            json!({ "url": "https://lose.example", "group_id": group_id }),
+            json!({ "url": "https://ferien.example", "folder_id": folder["id"] }),
+            json!({ "url": "https://eigen.example" }),
+        ] {
+            call(&state, "POST", "/api/bookmarks", &cookie, Some(body)).await;
+        }
+        let response = crate::web::router(state.clone())
+            .oneshot(request_get("/api/export", &cookie))
+            .await
+            .unwrap();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        // Wieder einlesen: Gruppe als Ordner, darin der Unterordner und das lose Bookmark.
+        let (root, _) = netscape::parse(&html).unwrap();
+        assert_eq!(root.bookmarks.len(), 1);
+        assert_eq!(root.bookmarks[0].url, "https://eigen.example/");
+        assert_eq!(root.folders.len(), 1);
+        let exported = &root.folders[0];
+        assert_eq!(exported.name, "Familie & Co");
+        assert_eq!(exported.bookmarks[0].url, "https://lose.example/");
+        assert_eq!(exported.folders[0].name, "Ferien");
+        assert_eq!(
+            exported.folders[0].bookmarks[0].url,
+            "https://ferien.example/"
+        );
     }
 }

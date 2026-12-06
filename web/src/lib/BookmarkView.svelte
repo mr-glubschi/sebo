@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Bookmark } from "./bindings/Bookmark";
-  import type { Folder } from "./bindings/Folder";
   import { draggable, drag } from "./drag.svelte";
   import FolderIcon from "./FolderIcon.svelte";
   import Icon from "./Icon.svelte";
@@ -14,7 +13,7 @@
     /** Hervorgehobene Titelteile (Suchtreffer). */
     highlights?: Map<number, Part[]>;
     /** Ordnername anzeigen (Übersicht und Suche). */
-    folderName?: (id: number | null) => string;
+    folderName?: (bookmark: Bookmark) => string;
     /** Ändert sich beim Wechsel von Ordner, Suche oder Sortierung: wieder oben anfangen. */
     resetKey: string;
     /** Auswahlmodus: Klick wählt aus, statt den Link zu öffnen. */
@@ -28,7 +27,7 @@
     /** Abschnitte nach Ordnern (gruppierte Ansicht); `bookmarks` ist danach geordnet. */
     groups?: BookmarkGroup[];
     /** Abschnittsüberschrift angeklickt: Ordner öffnen (`null` = Unsortiert). */
-    onopen?: (folder: Folder | null) => void;
+    onopen?: (section: BookmarkGroup) => void;
   }
 
   let {
@@ -127,7 +126,7 @@
           {/if}
           <span class="domain">{host(bookmark.url)}</span>
           {#if folderName && view === "list"}
-            <span class="folder">· {folderName(bookmark.folder_id)}</span>
+            <span class="folder">· {folderName(bookmark)}</span>
           {/if}
           {#if bookmark.meta_status === "pending"}
             <span class="pending">· lädt …</span>
@@ -172,24 +171,36 @@
 {/snippet}
 
 {#if groups}
-  {#each groups as group (group.folder?.id ?? "none")}
+  {#each groups as group (group.folder?.id ?? `none:${group.group?.id ?? ""}`)}
     {#if group.start < limit}
-      {@const target = group.folder ? String(group.folder.id) : "none"}
+      {@const target = group.folder
+        ? String(group.folder.id)
+        : group.group
+          ? `g:${group.group.id}`
+          : "none"}
+      {@const groupPrefix = group.group && group.path[0]?.parent_id === null ? group.group.name : null}
       <section class="group">
         <h2 class="group-title">
           <a
-            href={group.folder ? `/f/${group.folder.id}` : "/unsortiert"}
+            href={group.folder
+              ? `/f/${group.folder.id}`
+              : group.group
+                ? `/g/${group.group.id}`
+                : "/unsortiert"}
             data-drop={target}
             class:drop-over={drag.target === target}
             onclick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
               event.preventDefault();
-              onopen?.(group.folder);
+              onopen?.(group);
             }}
           >
             {#if group.folder}
               <FolderIcon name={group.folder.icon} color={group.folder.color} />
               <span class="path">
+                {#if groupPrefix}
+                  <span>{groupPrefix}</span><span class="separator" aria-hidden="true">›</span>
+                {/if}
                 {#each group.path as folder, index (folder.id)}
                   {#if index > 0}<span class="separator" aria-hidden="true">›</span>{/if}
                   <span class:current={index === group.path.length - 1}>{folder.name}</span>
@@ -197,7 +208,12 @@
               </span>
             {:else}
               <Icon name="inbox" />
-              <span class="path"><span class="current">Unsortiert</span></span>
+              <span class="path">
+                {#if group.group}
+                  <span>{group.group.name}</span><span class="separator" aria-hidden="true">›</span>
+                {/if}
+                <span class="current">Unsortiert</span>
+              </span>
             {/if}
             <span class="group-count">{group.count}</span>
           </a>

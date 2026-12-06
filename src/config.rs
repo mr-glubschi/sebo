@@ -13,6 +13,8 @@ pub struct Config {
     pub allowed_hosts: Vec<String>,
     /// Titel und Bilder auch von internen Adressen abrufen.
     pub allow_private_urls: bool,
+    /// Neue Benutzer dürfen sich selbst ein Konto erstellen.
+    pub registration: bool,
 }
 
 impl Config {
@@ -46,6 +48,7 @@ impl Config {
 
         let trust_proxy = bool_env("TRUST_PROXY")?;
         let allow_private_urls = bool_env("ALLOW_PRIVATE_URLS")?;
+        let registration = bool_env("REGISTRATION")?;
 
         let allowed_hosts = env("ALLOWED_HOSTS")
             .map(|value| {
@@ -64,6 +67,7 @@ impl Config {
             trust_proxy,
             allowed_hosts,
             allow_private_urls,
+            registration,
         })
     }
 
@@ -76,6 +80,7 @@ impl Config {
             trust_proxy: false,
             allowed_hosts: Vec::new(),
             allow_private_urls: false,
+            registration: false,
         }
     }
 }

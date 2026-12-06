@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { api, ApiError, errorText, type DeleteContents, type FolderChanges } from "./api";
+  import {
+    api,
+    ApiError,
+    errorText,
+    type DeleteContents,
+    type FolderChanges,
+    type Place,
+  } from "./api";
   import type { Bookmark } from "./bindings/Bookmark";
   import type { Folder } from "./bindings/Folder";
   import DeleteFolderChoice from "./DeleteFolderChoice.svelte";
@@ -7,7 +14,7 @@
   import FolderIcon from "./FolderIcon.svelte";
   import { FOLDER_ICON_NAMES, FOLDER_ICONS } from "./folderIcons";
   import FolderSelect from "./FolderSelect.svelte";
-  import { subtree, type Tree } from "./library";
+  import { parentPlace, PERSONAL, samePlace, spacePlace, subtree, type Tree } from "./library";
   import Modal from "./Modal.svelte";
   import { toasts } from "./toast.svelte";
 
@@ -17,33 +24,43 @@
     /** Bestehenden Ordner bearbeiten; ohne: neuen anlegen. */
     folder?: Folder;
     /** Vorauswahl für neue Ordner. */
-    parentId?: number | null;
+    parent?: Place;
     onclose: () => void;
     onchanged: () => void;
     /** Ordner wurde gelöscht. */
     ondeleted: (folder: Folder) => void;
   }
 
-  let { tree, bookmarks, folder, parentId = null, onclose, onchanged, ondeleted }: Props =
-    $props();
+  let {
+    tree,
+    bookmarks,
+    folder,
+    parent: initialParent = PERSONAL,
+    onclose,
+    onchanged,
+    ondeleted,
+  }: Props = $props();
 
   const initial = (() => ({
     name: folder?.name ?? "",
-    parent: folder ? folder.parent_id : parentId,
+    parent: folder ? parentPlace(tree, folder) : initialParent,
     icon: folder?.icon ?? null,
     color: folder?.color ?? null,
   }))();
 
   let name = $state(initial.name);
-  let parent = $state<number | null>(initial.parent);
+  let parent = $state<Place>(initial.parent);
   let icon = $state<string | null>(initial.icon);
   let color = $state<string | null>(initial.color);
   let contents = $state<DeleteContents>("move");
   let isEmpty = $state(true);
 
-  // Gewählter Elternordner wurde anderswo gelöscht: oberste Ebene.
+  // Gewählter Elternordner oder Gruppe ist anderswo weg: oberste Ebene.
   $effect(() => {
-    if (parent !== null && !tree.byId.has(parent)) parent = null;
+    if (parent.folder_id !== null && !tree.byId.has(parent.folder_id)) {
+      parent = spacePlace(parent.group_id);
+    }
+    if (parent.group_id !== null && !tree.groupById.has(parent.group_id)) parent = PERSONAL;
   });
   let confirmDelete = $state(false);
   let busy = $state(false);
@@ -84,7 +101,7 @@
     } else {
       const changes: FolderChanges = {};
       if (trimmed !== folder.name) changes.name = trimmed;
-      if (parent !== folder.parent_id) changes.parent_id = parent;
+      if (!samePlace(parent, parentPlace(tree, folder))) changes.parent = parent;
       if (icon !== folder.icon) changes.icon = icon;
       if (color !== folder.color) changes.color = color;
       const id = folder.id;

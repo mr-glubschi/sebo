@@ -148,9 +148,9 @@ fn strip_port(host: &str) -> &str {
     }
 }
 
-/// Globale, ansteigende Wartezeit nach fehlgeschlagenen Logins. Bewusst
-/// nicht pro IP: Bei einem Benutzer ist das robust und nicht durch
-/// gefälschte Proxy-Header zu umgehen.
+/// Ansteigende Wartezeit nach fehlgeschlagenen Logins für einen
+/// Benutzernamen. Bewusst nicht pro IP: nicht durch gefälschte
+/// Proxy-Header zu umgehen.
 ///
 /// Zusätzlich werden Fehlversuche mit richtigem Passwort, aber falschem
 /// Code über 24 Stunden gezählt. Ein erfolgreicher Login setzt diese
@@ -192,6 +192,11 @@ impl Throttle {
         self.blocked_until = None;
     }
 
+    /// Kann der Eintrag weg, ohne dass Wissen verloren geht?
+    fn is_idle(&self, now: Instant) -> bool {
+        self.failures == 0 && self.code_failures.is_empty() && self.wait_time(now).is_none()
+    }
+
     fn update_block(&mut self, now: Instant) {
         while self
             .code_failures
@@ -203,6 +208,104 @@ impl Throttle {
         let delay = delay_for(self.failures, MAX_DELAY)
             .max(delay_for(self.code_failures.len() as u32, MAX_CODE_DELAY));
         self.blocked_until = (!delay.is_zero()).then(|| now + delay);
+    }
+}
+
+/// Globale Wartezeit über alle Benutzernamen: bremst das Durchprobieren
+/// vieler Namen. Zählt Fehlversuche der letzten 15 Minuten, die ersten
+/// `GLOBAL_FREE` ohne Wartezeit, danach ansteigend bis `GLOBAL_MAX_DELAY`.
+/// Milder als die Wartezeit pro Name, damit ein Angreifer nicht alle
+/// Benutzer lange aussperren kann. Ein erfolgreicher Login setzt sie nicht
+/// zurück (sonst könnte ein Angreifer sie mit dem eigenen Konto leeren).
+#[derive(Debug, Default)]
+pub struct GlobalThrottle {
+    failures: VecDeque<Instant>,
+}
+
+const GLOBAL_WINDOW: Duration = Duration::from_secs(15 * 60);
+const GLOBAL_FREE: u32 = 20;
+pub const GLOBAL_MAX_DELAY: Duration = Duration::from_secs(60);
+
+impl GlobalThrottle {
+    fn prune(&mut self, now: Instant) {
+        while self
+            .failures
+            .front()
+            .is_some_and(|first| now.duration_since(*first) > GLOBAL_WINDOW)
+        {
+            self.failures.pop_front();
+        }
+    }
+
+    pub fn wait_time(&mut self, now: Instant) -> Option<Duration> {
+        self.prune(now);
+        let count = self.failures.len() as u32;
+        let last = *self.failures.back()?;
+        let delay = delay_for(count.saturating_sub(GLOBAL_FREE - 3), GLOBAL_MAX_DELAY);
+        (last + delay)
+            .checked_duration_since(now)
+            .filter(|wait| !wait.is_zero())
+    }
+
+    pub fn record_failure(&mut self, now: Instant) {
+        self.prune(now);
+        self.failures.push_back(now);
+    }
+}
+
+/// Höchstzahl gemerkter Benutzernamen. Darüber werden Einträge ohne
+/// Wartezeit und ohne Code-Fehlversuche verworfen.
+const MAX_TRACKED_NAMES: usize = 10_000;
+
+/// Wartezeiten für Login und Bestätigungen im Konto: global und pro
+/// Benutzername. Auch für unbekannte Namen, damit das Verhalten nicht
+/// verrät, ob es einen Namen gibt.
+#[derive(Debug, Default)]
+pub struct LoginGuard {
+    global: GlobalThrottle,
+    names: std::collections::HashMap<String, Throttle>,
+}
+
+impl LoginGuard {
+    pub fn wait_time(&mut self, username: &str, now: Instant) -> Option<Duration> {
+        let user = self.names.get(username).and_then(|t| t.wait_time(now));
+        let global = self.global.wait_time(now);
+        user.max(global)
+    }
+
+    fn entry(&mut self, username: &str, now: Instant) -> &mut Throttle {
+        if self.names.len() >= MAX_TRACKED_NAMES && !self.names.contains_key(username) {
+            self.names.retain(|_, throttle| {
+                !throttle.code_failures.is_empty() || throttle.wait_time(now).is_some()
+            });
+        }
+        self.names.entry(username.to_string()).or_default()
+    }
+
+    /// Falsches Passwort oder unbekannter Name.
+    pub fn record_failure(&mut self, username: &str, now: Instant) {
+        self.global.record_failure(now);
+        self.entry(username, now).record_failure(now);
+    }
+
+    /// Richtiges Passwort, falscher Code.
+    pub fn record_code_failure(&mut self, username: &str, now: Instant) {
+        self.global.record_failure(now);
+        self.entry(username, now).record_code_failure(now);
+    }
+
+    pub fn record_success(&mut self, username: &str, now: Instant) {
+        if let Some(throttle) = self.names.get_mut(username) {
+            throttle.record_success();
+            if throttle.is_idle(now) {
+                self.names.remove(username);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn tracked(&self) -> usize {
+        self.names.len()
     }
 }
 
@@ -236,6 +339,70 @@ mod tests {
         throttle.record_success();
         throttle.record_code_failure(later);
         assert_eq!(throttle.wait_time(later), None);
+    }
+
+    #[test]
+    fn wartezeit_pro_benutzername() {
+        let now = Instant::now();
+        let mut guard = LoginGuard::default();
+        for _ in 0..4 {
+            guard.record_failure("anna", now);
+        }
+        assert_eq!(guard.wait_time("anna", now), Some(Duration::from_secs(2)));
+        // Ein anderer Name ist nicht gesperrt (global erst nach mehr Fehlversuchen).
+        assert_eq!(guard.wait_time("ben", now), None);
+        // Erfolg setzt nur den eigenen Namen zurück.
+        guard.record_success("anna", now);
+        assert_eq!(guard.wait_time("anna", now), None);
+        assert_eq!(guard.tracked(), 0);
+
+        // Code-Fehlversuche bleiben auch nach Erfolg 24 h gezählt.
+        for _ in 0..3 {
+            guard.record_code_failure("ben", now);
+        }
+        guard.record_success("ben", now);
+        guard.record_code_failure("ben", now);
+        assert_eq!(guard.wait_time("ben", now), Some(Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn globale_wartezeit_ueber_alle_namen() {
+        let now = Instant::now();
+        let mut guard = LoginGuard::default();
+        // Viele Namen mit je einem Versuch: lange ohne Wartezeit, dann ansteigend.
+        for i in 0..GLOBAL_FREE {
+            guard.record_failure(&format!("name{i}"), now);
+        }
+        assert_eq!(guard.wait_time("neu", now), None);
+        guard.record_failure("noch-einer", now);
+        assert_eq!(guard.wait_time("neu", now), Some(Duration::from_secs(2)));
+        for i in 0..50 {
+            guard.record_failure(&format!("x{i}"), now);
+        }
+        assert_eq!(guard.wait_time("neu", now), Some(GLOBAL_MAX_DELAY));
+        // Ein erfolgreicher Login leert die globale Zählung nicht.
+        guard.record_success("neu", now);
+        assert_eq!(guard.wait_time("neu", now), Some(GLOBAL_MAX_DELAY));
+        // Nach dem Zeitfenster ist sie vorbei.
+        let later = now + GLOBAL_WINDOW + Duration::from_secs(1);
+        assert_eq!(guard.wait_time("neu", later), None);
+    }
+
+    #[test]
+    fn gemerkte_namen_sind_begrenzt() {
+        let now = Instant::now();
+        let mut guard = LoginGuard::default();
+        for i in 0..MAX_TRACKED_NAMES + 100 {
+            guard.record_failure(&format!("n{i}"), now);
+        }
+        assert!(guard.tracked() <= MAX_TRACKED_NAMES + 1);
+        // Namen mit Code-Fehlversuchen werden nie verworfen.
+        let mut guard = LoginGuard::default();
+        guard.record_code_failure("ziel", now);
+        for i in 0..MAX_TRACKED_NAMES + 100 {
+            guard.record_failure(&format!("n{i}"), now);
+        }
+        assert!(guard.names.contains_key("ziel"));
     }
 
     #[test]

@@ -36,8 +36,9 @@ RUN apk add --no-cache su-exec tzdata
 COPY --from=builder /app/target/release/sebo /usr/local/bin/sebo
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 COPY --chmod=755 docker/sebo-as-user /usr/local/bin/sebo-as-user
-RUN ln -s sebo-as-user /usr/local/bin/reset-2fa \
- && ln -s sebo-as-user /usr/local/bin/hash-password
+RUN for command in add-user delete-user list-users reset-2fa reset-password; do \
+      ln -s sebo-as-user "/usr/local/bin/$command"; \
+    done
 
 ENV PUID=99 \
     PGID=100 \

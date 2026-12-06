@@ -1,13 +1,15 @@
 {
   "name": "sebo-web",
   "private": true,
-  "version": "1.4.0",
+  "version": "2.0.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "node --test src/lib/*.test.ts",
+    "e2e": "./e2e/run.sh"
   },
   "devDependencies": {
     "@leeoniya/ufuzzy": "1.0.19",

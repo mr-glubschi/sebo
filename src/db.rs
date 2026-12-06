@@ -2,18 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use rusqlite_migration::{M, Migrations};
 
 /// Asynchroner Zugriff auf die eine Datenbankverbindung.
 pub type Db = tokio_rusqlite::Connection;
 
-const MIGRATIONS: &[M<'static>] = &[
-    M::up(include_str!("../migrations/001_auth.sql")),
-    M::up(include_str!("../migrations/002_library.sql")),
-    M::up(include_str!("../migrations/003_favorites_icons.sql")),
-    M::up(include_str!("../migrations/004_folder_order_color.sql")),
-];
+pub(crate) const MIGRATIONS: &[M<'static>] = &[M::up(include_str!("../migrations/001_schema.sql"))];
 
 fn migrations() -> Migrations<'static> {
     Migrations::from_slice(MIGRATIONS)
@@ -62,11 +57,15 @@ pub fn prepare(data_dir: &Path) -> Result<Connection, String> {
     let current: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|error| format!("Datenbankversion nicht lesbar: {error}"))?;
-    let pending = migrations()
-        .pending_migrations(&conn)
-        .map_err(|error| format!("Datenbankversion nicht lesbar: {error}"))?;
-
-    if current > 0 && pending > 0 {
+    // Datenbank einer neueren SEBO-Version: nicht anfassen.
+    let known = MIGRATIONS.len() as i64;
+    if current > known {
+        return Err(format!(
+            "Die Datenbank hat Version {current}, dieses SEBO kennt nur bis {known}. Ein Wechsel \
+             auf eine ältere Version wird nicht unterstützt. Die Daten wurden nicht verändert."
+        ));
+    }
+    if current > 0 && current < known {
         backup_before_migration(&conn, data_dir, current)?;
     }
 
@@ -85,24 +84,6 @@ fn backup_before_migration(conn: &Connection, data_dir: &Path, version: i64) -> 
         "Sicherung vor der Datenbank-Migration: {}",
         target.display()
     );
-    Ok(())
-}
-
-pub fn get_setting(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        params![key],
-        |row| row.get(0),
-    )
-    .optional()
-}
-
-pub fn set_setting(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?1, ?2)
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![key, value],
-    )?;
     Ok(())
 }
 
@@ -140,6 +121,81 @@ pub fn open_test() -> Connection {
 
 #[cfg(test)]
 mod tests {
+    use rusqlite::Connection;
+
+    /// Datenbank einer neueren Version: Start abbrechen, nichts verändern.
+    #[test]
+    fn neuere_datenbank_wird_nicht_angefasst() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::db_path(dir.path());
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE beispiel (wert TEXT NOT NULL);
+                 INSERT INTO beispiel VALUES ('bleibt');
+                 PRAGMA user_version = 99;",
+            )
+            .unwrap();
+        }
+        let error = super::prepare(dir.path()).unwrap_err();
+        assert!(error.contains("Version 99"), "{error}");
+
+        let conn = Connection::open(&path).unwrap();
+        let (version, wert): (i64, String) = conn
+            .query_row(
+                "SELECT (SELECT user_version FROM pragma_user_version), wert FROM beispiel",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((version, wert.as_str()), (99, "bleibt"));
+        assert!(
+            !dir.path().join("backups").exists(),
+            "keine Migration versucht"
+        );
+    }
+
+    /// Neuer Datenordner: Schema anlegen; zweiter Start ändert nichts.
+    #[test]
+    fn neuinstallation_und_neustart() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = super::prepare(dir.path()).unwrap();
+        let user = crate::users::tests::add(&conn, "anna");
+        drop(conn);
+        let conn = super::prepare(dir.path()).unwrap();
+        assert_eq!(crate::users::find_id(&conn, "anna").unwrap(), Some(user));
+    }
+
+    /// Ordner und Bookmarks brauchen genau einen Besitzer.
+    #[test]
+    fn genau_ein_besitzer() {
+        let conn = super::open_test();
+        let user = crate::users::tests::add(&conn, "anna");
+        let group = crate::groups::create(&conn, user, "G").unwrap().id;
+        let insert = |owner: &str| {
+            conn.execute(
+                &format!(
+                    "INSERT INTO bookmarks (url, title, created_at, updated_at, user_id, group_id)
+                     VALUES ('x', 'x', 0, 0, {owner})"
+                ),
+                [],
+            )
+        };
+        assert!(insert("NULL, NULL").is_err());
+        assert!(insert(&format!("{user}, {group}")).is_err());
+        assert!(insert(&format!("{user}, NULL")).is_ok());
+        assert!(insert(&format!("NULL, {group}")).is_ok());
+        let folder = |owner: &str| {
+            conn.execute(
+                &format!("INSERT INTO folders (name, created_at, user_id, group_id) VALUES ('f', 0, {owner})"),
+                [],
+            )
+        };
+        assert!(folder("NULL, NULL").is_err());
+        assert!(folder(&format!("{user}, {group}")).is_err());
+        assert!(folder(&format!("{user}, NULL")).is_ok());
+    }
+
     #[test]
     fn datum() {
         assert_eq!(super::date_string(0), "1970-01-01");

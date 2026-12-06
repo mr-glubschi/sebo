@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/mr-glubschi/sebo/issues</Support>
   <Project>https://github.com/mr-glubschi/sebo</Project>
-  <Overview>SEBO (Self-hosted Bookmarks): schlanke Bookmark-Verwaltung im Browser. Ordner mit Unterordnern, Symbolen und Farben, Favoriten, Vorschaubilder, drei Ansichten und eine nach Ordnern gruppierte Ansicht, unscharfe Live-Suche, Mehrfachauswahl, Links per Drag &amp; Drop hinzufügen, HTML-Import und -Export, am Handy als Web-App installierbar. Login mit Passwort und Zwei-Faktor-Code. Ein Benutzer pro Container. Beim ersten Start steht der QR-Code für die Authenticator-App im Log des Containers.</Overview>
+  <Overview>SEBO (Self-hosted Bookmarks): schlanke Bookmark-Verwaltung im Browser. Ordner mit Unterordnern, Symbolen und Farben, Favoriten, Vorschaubilder, drei Ansichten und eine nach Ordnern gruppierte Ansicht, unscharfe Live-Suche, Mehrfachauswahl, Links per Drag &amp; Drop hinzufügen, HTML-Import und -Export, am Handy als Web-App installierbar. Mehrere Benutzer mit Benutzername, Passwort und Zwei-Faktor-Code, gemeinsame Gruppen mit eigenen Ordnern. Konten über die Konsole (docker exec -it sebo add-user NAME) oder mit REGISTRATION=true selbst im Browser anlegen. Daten werden nicht verschlüsselt: Wer den Server betreibt, kann alle Links lesen.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/mr-glubschi/sebo/main/unraid/sebo.xml</TemplateURL>
@@ -19,11 +19,10 @@
   <CPUset/>
   <DonateText/>
   <DonateLink/>
-  <Requires>Nach dem ersten Start im Log des Containers den QR-Code mit einer Authenticator-App scannen.</Requires>
+  <Requires>Ersten Benutzer anlegen: in der Konsole des Containers 'add-user NAME' ausführen und den QR-Code mit einer Authenticator-App scannen. Oder Registrierung aktivieren.</Requires>
   <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port der Weboberfläche." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/sebo" Mode="rw" Description="Datenbank, Vorschaubilder und tägliche Sicherungen." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/sebo</Config>
-  <Config Name="Passwort" Target="PASSWORD" Default="" Mode="" Description="Login-Passwort, mindestens 12 Zeichen. Alternativ PASSWORD_HASH (erweiterte Ansicht) verwenden und dieses Feld leer lassen." Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="Passwort-Hash" Target="PASSWORD_HASH" Default="" Mode="" Description="Optional statt des Passworts: argon2-Hash, erzeugt mit 'docker exec -it sebo hash-password'." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Registrierung" Target="REGISTRATION" Default="false" Mode="" Description="true zeigt auf der Anmeldeseite „Konto erstellen“: Jeder, der die Seite erreicht, kann sich ein Konto anlegen. false = Konten nur über die Konsole (add-user)." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für die Dateien unter /data (Unraid: 99 = nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für die Dateien unter /data (Unraid: 100 = users)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
   <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Zeitzone, z. B. Europe/Berlin." Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>

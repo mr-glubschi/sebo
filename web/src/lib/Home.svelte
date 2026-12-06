@@ -1,8 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { api, errorText } from "./api";
+  import { api, errorText, type Place } from "./api";
+  import AccountDialog from "./AccountDialog.svelte";
   import type { Bookmark } from "./bindings/Bookmark";
   import type { Folder } from "./bindings/Folder";
+  import type { GroupInfo } from "./bindings/GroupInfo";
+  import type { Invite } from "./bindings/Invite";
   import type { Library } from "./bindings/Library";
   import BookmarkDialog from "./BookmarkDialog.svelte";
   import BookmarkView from "./BookmarkView.svelte";
@@ -22,11 +25,21 @@
   } from "./drag.svelte";
   import FolderDialog from "./FolderDialog.svelte";
   import FolderIcon from "./FolderIcon.svelte";
+  import GroupDialog from "./GroupDialog.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import {
+    bookmarkPlace,
     buildTree,
+    countBookmarks,
     folderPath,
+    folderPlace,
     groupByFolder,
+    parentPlace,
+    PERSONAL,
+    placeName,
+    rootKey,
+    samePlace,
+    spacePlace,
     loadPref,
     parseRoute,
     routePath,
@@ -49,18 +62,30 @@
   import { toasts } from "./toast.svelte";
   import Toasts from "./Toasts.svelte";
 
-  let { onlogout }: { onlogout: () => void } = $props();
+  interface Props {
+    username: string;
+    onlogout: () => void;
+    /** Benutzername geändert oder Konto gelöscht: Status neu laden. */
+    onaccountchanged: () => void;
+  }
+
+  let { username, onlogout, onaccountchanged }: Props = $props();
 
   type Dialog =
     | { kind: "add"; url?: string; title?: string }
     | { kind: "edit"; bookmark: Bookmark }
-    | { kind: "newFolder"; parentId: number | null }
+    | { kind: "newFolder"; parent: Place }
     | { kind: "editFolder"; folder: Folder }
     /** `bulk`: aus der Mehrfachauswahl, danach wird sie beendet. */
     | { kind: "move"; target: "bookmark" | "folder"; ids: number[]; bulk: boolean }
     | { kind: "deleteBookmarks"; ids: number[]; bulk: boolean }
     | { kind: "deleteFolders"; ids: number[]; bulk: boolean }
-    | { kind: "merge"; ids: number[] };
+    | { kind: "merge"; ids: number[] }
+    | { kind: "newGroup" }
+    | { kind: "renameGroup"; group: GroupInfo }
+    | { kind: "invite"; group: GroupInfo }
+    | { kind: "leaveGroup"; group: GroupInfo }
+    | { kind: "account" };
 
   // Über „Teilen“ (Android) geöffnet: Link in den Dialog übernehmen.
   const shared = readShare();
@@ -90,24 +115,26 @@
   /** Gerade wird ein Link von außen über die Seite gezogen. */
   let external = $state(false);
 
-  const tree = $derived(buildTree(library?.folders ?? []));
+  const tree = $derived(buildTree(library?.folders ?? [], library?.groups ?? []));
   const bookmarks = $derived(library?.bookmarks ?? []);
   const index = $derived(new SearchIndex(bookmarks));
   const searching = $derived(query.trim() !== "");
   const result = $derived(searching ? index.search(query) : { hits: [], total: 0 });
   const hits = $derived(result.hits);
 
-  const counts = $derived.by(() => {
-    const result = new Map<number, number>();
-    for (const b of bookmarks) {
-      if (b.folder_id !== null) result.set(b.folder_id, (result.get(b.folder_id) ?? 0) + 1);
-    }
-    return result;
-  });
-  const unsortedCount = $derived(bookmarks.filter((b) => b.folder_id === null).length);
+  const bookmarkCounts = $derived(countBookmarks(bookmarks));
+  const counts = $derived(bookmarkCounts.folders);
   const favoritesCount = $derived(bookmarks.filter((b) => b.favorite).length);
 
   const current = $derived(route.kind === "folder" ? tree.byId.get(route.id) : undefined);
+  /** Gruppe der aktuellen Ansicht (Gruppenordner oder Unsortiert einer Gruppe). */
+  const currentGroup = $derived(
+    route.kind === "group"
+      ? tree.groupById.get(route.id)
+      : current?.group_id != null
+        ? tree.groupById.get(current.group_id)
+        : undefined,
+  );
   const breadcrumbs = $derived(
     current && !searching ? folderPath(tree, current.id).slice(0, -1) : [],
   );
@@ -118,7 +145,7 @@
         ? "Favoriten"
         : route.kind === "all"
           ? "Alle Bookmarks"
-          : route.kind === "unsorted"
+          : route.kind === "unsorted" || route.kind === "group"
             ? "Unsortiert"
             : (current?.name ?? ""),
   );
@@ -126,7 +153,8 @@
     current && !searching ? (tree.children.get(current.id) ?? []) : [],
   );
   // In „Unsortiert“ gibt es nur einen Abschnitt, dort nicht gruppieren.
-  const isGrouped = $derived(grouped && (searching || route.kind !== "unsorted"));
+  const unsortedRoute = $derived(route.kind === "unsorted" || route.kind === "group");
+  const isGrouped = $derived(grouped && (searching || !unsortedRoute));
   // Gruppiert zeigt ein Ordner auch den Inhalt seiner Unterordner.
   const scope = $derived(
     isGrouped && route.kind === "folder" && !searching ? subtree(tree, route.id) : null,
@@ -141,8 +169,10 @@
               : route.kind === "favorites"
                 ? b.favorite
                 : route.kind === "unsorted"
-                  ? b.folder_id === null
-                  : scope
+                  ? b.folder_id === null && b.group_id === null
+                  : route.kind === "group"
+                    ? b.folder_id === null && b.group_id === route.id
+                    : scope
                     ? b.folder_id !== null && scope.has(b.folder_id)
                     : b.folder_id === route.id,
           ),
@@ -160,22 +190,26 @@
     searching ? new Map<number, Part[]>(hits.map((hit) => [hit.bookmark.id, hit.title])) : undefined,
   );
   const showFolders = $derived(searching || route.kind === "all" || route.kind === "favorites");
-  const currentFolderId = $derived(route.kind === "folder" ? route.id : null);
+  /** Ort der aktuellen Ansicht, Vorauswahl für Neues. */
+  const currentPlace = $derived<Place>(
+    route.kind === "folder"
+      ? folderPlace(tree, route.id)
+      : route.kind === "group"
+        ? spacePlace(route.id)
+        : PERSONAL,
+  );
 
-  function folderName(id: number | null): string {
-    return id === null ? "Unsortiert" : (tree.byId.get(id)?.name ?? "?");
-  }
-
-  function targetName(target: DropTarget): string {
-    if (target === "unsorted") return "Unsortiert";
-    if (target === "root") return "oberste Ebene";
-    if (target === "favorites") return "Favoriten";
-    if (typeof target === "object") return folderName(target.id);
-    return folderName(target);
+  /** Ort eines Bookmarks für die Listenansicht, mit Gruppenname. */
+  function bookmarkLocation(bookmark: Bookmark): string {
+    const group = bookmark.group_id === null ? undefined : tree.groupById.get(bookmark.group_id);
+    if (bookmark.folder_id === null) return placeName(tree, bookmarkPlace(bookmark), "Unsortiert");
+    const name = tree.byId.get(bookmark.folder_id)?.name ?? "?";
+    return group ? `${group.name} › ${name}` : name;
   }
 
   $effect(() => {
-    document.title = heading ? `${heading} – SEBO` : "SEBO";
+    const prefix = currentGroup && !searching ? `${currentGroup.name}: ` : "";
+    document.title = heading ? `${prefix}${heading} – SEBO` : "SEBO";
   });
 
   /** ETag des angezeigten Stands; nur beim Nachfragen mitgeschickt. */
@@ -212,9 +246,12 @@
     return () => clearTimeout(timer);
   });
 
-  // Gelöschter oder unbekannter Ordner in der Adresse: zur Übersicht.
+  // Gelöschter oder unbekannter Ordner bzw. Gruppe in der Adresse: zur Übersicht.
   $effect(() => {
     if (library && route.kind === "folder" && !current) navigate({ kind: "all" }, true);
+    if (library && route.kind === "group" && !tree.groupById.has(route.id)) {
+      navigate({ kind: "all" }, true);
+    }
   });
 
   function navigate(target: Route, replace = false) {
@@ -239,10 +276,21 @@
   function folderDeleted(folder: Folder) {
     if (route.kind === "folder" && route.id === folder.id) {
       navigate(
-        folder.parent_id === null ? { kind: "all" } : { kind: "folder", id: folder.parent_id },
+        folder.parent_id !== null
+          ? { kind: "folder", id: folder.parent_id }
+          : folder.group_id !== null
+            ? { kind: "group", id: folder.group_id }
+            : { kind: "all" },
         true,
       );
     }
+  }
+
+  /** Neuer Ordner: im aktuellen Ordner, wenn er im gewünschten Bereich liegt. */
+  function newFolder(groupId: number | null) {
+    const parent =
+      current && current.group_id === groupId ? folderPlace(tree, current.id) : spacePlace(groupId);
+    dialog = { kind: "newFolder", parent };
   }
 
   function setView(mode: ViewMode) {
@@ -318,45 +366,55 @@
     return selection.is("bookmark") && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
   }
 
+  /**
+   * Ort für ein Ablageziel. „Unsortiert“ und „oberste Ebene“ bedeuten für
+   * Ordner dasselbe, eine Gruppe ihr Unsortiert bzw. ihre oberste Ebene.
+   */
+  function dropPlace(target: DropTarget): Place | undefined {
+    if (target === "unsorted" || target === "root") return PERSONAL;
+    if (typeof target === "number") return folderPlace(tree, target);
+    if (typeof target === "object" && "group" in target) return spacePlace(target.group);
+    return undefined;
+  }
+
   async function move(item: DragItem, target: DropTarget) {
     try {
       if (item.kind === "bookmark") {
-        if (target === "root" || typeof target === "object") return;
         const ids = draggedIds(item);
         if (target === "favorites") {
           await setFavorite(ids, true);
           return;
         }
+        if (target === "root") return;
+        const place = dropPlace(target);
+        if (!place) return;
         const label = ids.length === 1 ? `„${item.label}“` : `${ids.length} Bookmarks`;
-        const folderId = target === "unsorted" ? null : target;
         if (ids.length === 1) {
           const bookmark = bookmarks.find((b) => b.id === item.id);
-          if (!bookmark || bookmark.folder_id === folderId) return;
-          await api.updateBookmark(item.id, { folder_id: folderId });
+          if (!bookmark || samePlace(bookmarkPlace(bookmark), place)) return;
+          await api.updateBookmark(item.id, { place });
         } else {
-          await api.bulkBookmarks(ids, { action: "move", folder_id: folderId });
+          await api.bulkBookmarks(ids, { action: "move", place });
           selection.clear();
         }
-        toasts.show(`${label} → ${targetName(target)}`);
+        toasts.show(`${label} → ${placeName(tree, place, "Unsortiert")}`);
       } else {
         if (target === "favorites") return;
-        if (typeof target === "object") {
+        if (typeof target === "object" && "place" in target) {
           await placeFolder(item, target);
           return;
         }
-        // Unsortiert und „oberste Ebene“ bedeuten für Ordner dasselbe.
-        const parent = typeof target === "number" ? target : null;
+        const parent = dropPlace(target);
         const folder = tree.byId.get(item.id);
         // Auf sich selbst oder an die alte Stelle gezogen: nichts zu tun.
-        if (!folder || folder.parent_id === parent || parent === item.id) return;
-        if (parent !== null && subtree(tree, item.id).has(parent)) {
+        if (!parent || !folder || samePlace(parentPlace(tree, folder), parent)) return;
+        if (parent.folder_id === item.id) return;
+        if (parent.folder_id !== null && subtree(tree, item.id).has(parent.folder_id)) {
           toasts.show("Ein Ordner kann nicht in sich selbst liegen.", true);
           return;
         }
-        await api.updateFolder(item.id, { parent_id: parent });
-        toasts.show(
-          `Ordner „${item.label}“ → ${parent === null ? "oberste Ebene" : folderName(parent)}`,
-        );
+        await api.updateFolder(item.id, { parent });
+        toasts.show(`Ordner „${item.label}“ → ${placeName(tree, parent, "oberste Ebene")}`);
       }
     } catch (e) {
       toasts.show(errorText(e), true);
@@ -372,22 +430,20 @@
     const folder = tree.byId.get(item.id);
     const ref = tree.byId.get(target.id);
     if (!folder || !ref || ref.id === folder.id) return;
-    // Wie in buildTree: unbekannter Elternordner = oberste Ebene.
-    const parent = ref.parent_id !== null && tree.byId.has(ref.parent_id) ? ref.parent_id : null;
-    if (parent !== null && subtree(tree, item.id).has(parent)) {
+    const parent = parentPlace(tree, ref);
+    if (parent.folder_id !== null && subtree(tree, item.id).has(parent.folder_id)) {
       toasts.show("Ein Ordner kann nicht in sich selbst liegen.", true);
       return;
     }
-    const current = (tree.children.get(parent) ?? []).map((f) => f.id);
+    const level = parent.folder_id ?? rootKey(parent.group_id);
+    const current = (tree.children.get(level) ?? []).map((f) => f.id);
     const ids = current.filter((id) => id !== item.id);
     ids.splice(ids.indexOf(ref.id) + (target.place === "after" ? 1 : 0), 0, item.id);
     if (ids.length === current.length && ids.every((id, index) => id === current[index])) return;
     try {
       await api.orderFolders(parent, ids);
-      if (folder.parent_id !== parent)
-        toasts.show(
-          `Ordner „${item.label}“ → ${parent === null ? "oberste Ebene" : folderName(parent)}`,
-        );
+      if (!samePlace(parentPlace(tree, folder), parent))
+        toasts.show(`Ordner „${item.label}“ → ${placeName(tree, parent, "oberste Ebene")}`);
     } catch (e) {
       toasts.show(errorText(e), true);
     }
@@ -475,7 +531,7 @@
       {
         label: "Neuer Unterordner",
         icon: "folderPlus",
-        action: () => (dialog = { kind: "newFolder", parentId: folder.id }),
+        action: () => (dialog = { kind: "newFolder", parent: folderPlace(tree, folder.id) }),
       },
       { label: "Bearbeiten", icon: "edit", action: () => (dialog = { kind: "editFolder", folder }) },
       {
@@ -502,6 +558,70 @@
       action: () => (dialog = { kind: "deleteFolders", ids: [folder.id], bulk: false }),
     });
     menu.show(event, items, trigger);
+  }
+
+  // ---- Gruppen ----
+
+  function groupMenu(group: GroupInfo, event: MouseEvent, trigger?: HTMLElement) {
+    const items: MenuItem[] = [];
+    if (!(route.kind === "group" && route.id === group.id)) {
+      items.push({
+        label: "Unsortiert öffnen",
+        icon: "inbox",
+        action: () => navigate({ kind: "group", id: group.id }),
+      });
+    }
+    items.push(
+      { label: "Neuer Ordner", icon: "folderPlus", action: () => newFolder(group.id) },
+      { label: "Einladen …", icon: "users", action: () => (dialog = { kind: "invite", group }) },
+      { label: "Umbenennen", icon: "edit", action: () => (dialog = { kind: "renameGroup", group }) },
+      {
+        label: "Gruppe verlassen",
+        icon: "logout",
+        danger: true,
+        action: () => (dialog = { kind: "leaveGroup", group }),
+      },
+    );
+    menu.show(event, items, trigger);
+  }
+
+  function leaveMessage(group: GroupInfo): string {
+    return group.members.length <= 1
+      ? "Du bist das letzte Mitglied. Die Gruppe und alle ihre Ordner und Links werden endgültig gelöscht."
+      : `Du verlässt „${group.name}“ und siehst ihre Ordner und Links danach nicht mehr. Die anderen Mitglieder behalten sie. Zurück kommst du nur mit einer neuen Einladung.`;
+  }
+
+  async function leaveGroup(group: GroupInfo): Promise<boolean> {
+    try {
+      const result = await api.leaveGroup(group.id);
+      toasts.show(
+        result.group_deleted
+          ? `Gruppe „${group.name}“ gelöscht`
+          : `Du hast „${group.name}“ verlassen`,
+      );
+      if (currentGroup?.id === group.id) navigate({ kind: "all" }, true);
+      await reload();
+      return true;
+    } catch (e) {
+      toasts.show(errorText(e), true);
+      await reload();
+      return false;
+    }
+  }
+
+  async function answerInvite(invite: Invite, accept: boolean) {
+    try {
+      if (accept) {
+        const group = await api.acceptInvite(invite.group_id);
+        toasts.show(`Du bist jetzt Mitglied von „${group.name}“`);
+      } else {
+        await api.declineInvite(invite.group_id);
+        toasts.show(`Einladung in „${invite.group_name}“ abgelehnt`);
+      }
+    } catch (e) {
+      toasts.show(errorText(e), true);
+    }
+    await reload();
   }
 
   function folderBulk(action: "merge" | "move" | "delete") {
@@ -625,14 +745,14 @@
     saveLinks(links, target);
   }
 
-  /** Ordner für Links von außen; ohne passendes Ziel der aktuelle Ordner. */
-  function externalTarget(value: string | null): number | null {
+  /** Ort für Links von außen; ohne passendes Ziel die aktuelle Ansicht. */
+  function externalTarget(value: string | null): Place {
     const target = parseTarget(value);
-    if (typeof target === "number") return target;
-    return target === "unsorted" ? null : currentFolderId;
+    const place = target === undefined || target === "root" ? undefined : dropPlace(target);
+    return place ?? currentPlace;
   }
 
-  async function saveLinks(links: DroppedLink[], folder: number | null) {
+  async function saveLinks(links: DroppedLink[], place: Place) {
     const existing = new Set(bookmarks.map((b) => b.url));
     let saved = 0;
     let duplicates = 0;
@@ -643,7 +763,7 @@
         continue;
       }
       try {
-        await api.createBookmark({ url: link.url, title: link.title, folder_id: folder });
+        await api.createBookmark({ url: link.url, title: link.title, place });
         saved += 1;
       } catch {
         failed += 1;
@@ -653,7 +773,7 @@
     const parts = [];
     if (saved > 0) {
       parts.push(
-        `${saved === 1 ? "Bookmark" : `${saved} Bookmarks`} gespeichert in ${folderName(folder)}`,
+        `${saved === 1 ? "Bookmark" : `${saved} Bookmarks`} gespeichert in ${placeName(tree, place, "Unsortiert")}`,
       );
     }
     if (duplicates > 0) parts.push(`${duplicates} schon vorhanden`);
@@ -709,11 +829,17 @@
       {route}
       {counts}
       total={bookmarks.length}
-      unsorted={unsortedCount}
+      unsorted={bookmarkCounts.unsorted}
       favorites={favoritesCount}
+      invites={library?.invites ?? []}
+      {username}
       onnavigate={(target) => navigate(target)}
-      onnewfolder={() => (dialog = { kind: "newFolder", parentId: currentFolderId })}
+      onnewfolder={newFolder}
       onfoldermenu={folderMenu}
+      ongroupmenu={groupMenu}
+      onnewgroup={() => (dialog = { kind: "newGroup" })}
+      oninvite={answerInvite}
+      onaccount={() => (dialog = { kind: "account" })}
       onfolderbulk={folderBulk}
       {onlogout}
       onimported={reload}
@@ -749,8 +875,15 @@
       </button>
 
       <div class="heading">
-        {#if breadcrumbs.length > 0}
+        {#if (breadcrumbs.length > 0 || currentGroup) && !searching}
           <nav class="crumbs" aria-label="Pfad">
+            {#if currentGroup}
+              {@const target = { kind: "group", id: currentGroup.id } as const}
+              <a href={routePath(target)} onclick={(event) => linkClick(target, event)}>
+                {currentGroup.name}
+              </a>
+              <span aria-hidden="true">/</span>
+            {/if}
             {#each breadcrumbs as crumb (crumb.id)}
               {@const target = { kind: "folder", id: crumb.id } as const}
               <a href={routePath(target)} onclick={(event) => linkClick(target, event)}>{crumb.name}</a>
@@ -768,6 +901,17 @@
           aria-label="Aktionen für diesen Ordner"
           aria-haspopup="menu"
           onclick={(event) => current && folderMenu(current, event, event.currentTarget)}
+        >
+          <Icon name="more" />
+        </button>
+      {:else if route.kind === "group" && currentGroup && !searching}
+        {@const group = currentGroup}
+        <button
+          type="button"
+          class="icon"
+          aria-label="Aktionen für Gruppe {group.name}"
+          aria-haspopup="menu"
+          onclick={(event) => groupMenu(group, event, event.currentTarget)}
         >
           <Icon name="more" />
         </button>
@@ -821,7 +965,7 @@
           aria-pressed={isGrouped}
           aria-label="Nach Ordnern gruppieren"
           title="Nach Ordnern gruppieren"
-          disabled={route.kind === "unsorted" && !searching}
+          disabled={unsortedRoute && !searching}
           onclick={toggleGrouped}
         >
           <Icon name="group" />
@@ -904,7 +1048,7 @@
           bookmarks={visible}
           {view}
           {highlights}
-          folderName={showFolders && !groupedView ? folderName : undefined}
+          folderName={showFolders && !groupedView ? bookmarkLocation : undefined}
           groups={groupedView?.groups}
           resetKey={`${routePath(route)}|${query}|${sort}|${isGrouped}`}
           selecting={selectingBookmarks}
@@ -912,7 +1056,14 @@
           onselect={selectBookmark}
           onstart={(bookmark) => selection.start("bookmark", bookmark.id)}
           onmenu={bookmarkMenu}
-          onopen={(folder) => navigate(folder ? { kind: "folder", id: folder.id } : { kind: "unsorted" })}
+          onopen={(section) =>
+            navigate(
+              section.folder
+                ? { kind: "folder", id: section.folder.id }
+                : section.group
+                  ? { kind: "group", id: section.group.id }
+                  : { kind: "unsorted" },
+            )}
         />
       {/if}
     </main>
@@ -988,7 +1139,7 @@
 {#if external}
   <div class="drop-hint" aria-hidden="true">
     Loslassen zum Speichern in
-    <strong>{folderName(externalTarget(drag.target))}</strong>
+    <strong>{placeName(tree, externalTarget(drag.target), "Unsortiert")}</strong>
   </div>
 {/if}
 
@@ -999,7 +1150,7 @@
   <BookmarkDialog
     {tree}
     {bookmarks}
-    folderId={currentFolderId}
+    place={currentPlace}
     initialUrl={dialog.url}
     initialTitle={dialog.title}
     favorite={route.kind === "favorites"}
@@ -1018,7 +1169,7 @@
   <FolderDialog
     {tree}
     {bookmarks}
-    parentId={dialog.parentId}
+    parent={dialog.parent}
     onclose={() => (dialog = null)}
     onchanged={reload}
     ondeleted={folderDeleted}
@@ -1063,6 +1214,40 @@
       const folder = ids.length === 1 ? tree.byId.get(ids[0] ?? -1) : undefined;
       if (folder) folderDeleted(folder);
     }}
+  />
+{:else if dialog?.kind === "newGroup"}
+  <GroupDialog
+    mode={{ kind: "create" }}
+    onclose={() => (dialog = null)}
+    onchanged={async (group) => {
+      await reload();
+      if (group) navigate({ kind: "group", id: group.id });
+    }}
+  />
+{:else if dialog?.kind === "renameGroup" || dialog?.kind === "invite"}
+  <GroupDialog
+    mode={dialog.kind === "invite"
+      ? { kind: "invite", group: dialog.group }
+      : { kind: "rename", group: dialog.group }}
+    onclose={() => (dialog = null)}
+    onchanged={() => reload()}
+  />
+{:else if dialog?.kind === "leaveGroup"}
+  {@const group = dialog.group}
+  <ConfirmDialog
+    title="Gruppe „{group.name}“ verlassen?"
+    message={leaveMessage(group)}
+    confirmLabel={group.members.length <= 1 ? "Verlassen und löschen" : "Verlassen"}
+    onconfirm={() => leaveGroup(group)}
+    onclose={() => (dialog = null)}
+  />
+{:else if dialog?.kind === "account"}
+  <AccountDialog
+    {username}
+    groups={library?.groups ?? []}
+    onclose={() => (dialog = null)}
+    onrenamed={onaccountchanged}
+    ondeleted={onaccountchanged}
   />
 {:else if dialog?.kind === "merge"}
   <MergeDialog

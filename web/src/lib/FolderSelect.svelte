@@ -1,33 +1,31 @@
 <script lang="ts">
-  import { folderOptions, type Tree } from "./library";
+  import type { Place } from "./api";
+  import { folderOptions, placeFromKey, placeKey, type Tree } from "./library";
 
   interface Props {
     tree: Tree;
-    value: number | null;
+    /** Gewählter Ort: Ordner oder der Ort ohne Ordner eines Bereichs. */
+    value: Place;
     /** Ordner, die nicht gewählt werden dürfen (z. B. der Ordner selbst und seine Unterordner). */
     exclude?: Set<number>;
-    /** Beschriftung für „kein Ordner“. */
+    /** Beschriftung für „kein Ordner“ (je Bereich). */
     noneLabel: string;
     label: string;
   }
 
   let { tree, value = $bindable(), exclude, noneLabel, label }: Props = $props();
 
-  const options = $derived(folderOptions(tree, exclude));
+  const options = $derived(folderOptions(tree, noneLabel, exclude));
 </script>
 
 <label>
   {label}
   <select
-    value={value === null ? "" : String(value)}
-    onchange={(event) => {
-      const selected = event.currentTarget.value;
-      value = selected === "" ? null : Number(selected);
-    }}
+    value={placeKey(value)}
+    onchange={(event) => (value = placeFromKey(tree, event.currentTarget.value))}
   >
-    <option value="">{noneLabel}</option>
-    {#each options as option (option.id)}
-      <option value={String(option.id)}>{"   ".repeat(option.depth)}{option.name}</option>
+    {#each options as option (option.key)}
+      <option value={option.key}>{"   ".repeat(option.depth)}{option.name}</option>
     {/each}
   </select>
 </label>

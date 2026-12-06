@@ -1,7 +1,7 @@
 #!/bin/sh
-# Wird über die Namen reset-2fa und hash-password aufgerufen, z. B.
-# `docker exec sebo reset-2fa`. Läuft als PUID:PGID, damit die Dateien
-# in /data nicht root gehören.
+# Wird über die Namen add-user, delete-user, list-users, reset-2fa und
+# reset-password aufgerufen, z. B. `docker exec -it sebo add-user anna`.
+# Läuft als PUID:PGID, damit die Dateien in /data nicht root gehören.
 set -eu
 
 # Datenbank und Sicherungen enthalten das 2FA-Geheimnis: nur für den App-Benutzer lesbar.

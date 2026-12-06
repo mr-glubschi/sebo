@@ -1,10 +1,18 @@
 <script lang="ts">
-  import { api, ApiError, errorText, type BookmarkChanges } from "./api";
+  import { api, ApiError, errorText, type BookmarkChanges, type Place } from "./api";
   import type { Bookmark } from "./bindings/Bookmark";
   import { findUrls, normalizeUrl } from "./links";
   import FolderSelect from "./FolderSelect.svelte";
   import Icon from "./Icon.svelte";
-  import { folderPath, type Tree } from "./library";
+  import {
+    bookmarkPlace,
+    folderPath,
+    PERSONAL,
+    placeName,
+    samePlace,
+    spacePlace,
+    type Tree,
+  } from "./library";
   import Modal from "./Modal.svelte";
   import { toasts } from "./toast.svelte";
 
@@ -18,7 +26,7 @@
     /** Bestehendes Bookmark bearbeiten; ohne: neues anlegen. */
     bookmark?: Bookmark;
     /** Vorauswahl für neue Bookmarks. */
-    folderId?: number | null;
+    place?: Place;
     /** Neue Bookmarks gleich als Favorit (in der Favoriten-Ansicht). */
     favorite?: boolean;
     onclose: () => void;
@@ -32,7 +40,7 @@
     initialUrl,
     initialTitle,
     bookmark,
-    folderId = null,
+    place = PERSONAL,
     favorite: initialFavorite = false,
     onclose,
     onchanged,
@@ -42,14 +50,14 @@
   const initial = (() => ({
     url: bookmark?.url ?? initialUrl ?? "",
     title: bookmark?.title ?? initialTitle ?? "",
-    folder: bookmark ? bookmark.folder_id : folderId,
+    folder: bookmark ? bookmarkPlace(bookmark) : place,
     favorite: bookmark ? bookmark.favorite : initialFavorite,
     editing: bookmark !== undefined,
   }))();
 
   let url = $state(initial.url);
   let title = $state(initial.title);
-  let folder = $state<number | null>(initial.folder);
+  let folder = $state<Place>(initial.folder);
   let favorite = $state(initial.favorite);
   let titleTouched = $state(initial.editing || initial.title !== "");
   let previewing = $state(false);
@@ -59,9 +67,12 @@
 
   let previewFor = "";
 
-  // Gewählter Ordner wurde (z. B. in einem anderen Tab) gelöscht: Unsortiert.
+  // Gewählter Ordner oder Gruppe ist (z. B. in einem anderen Tab) weg: Unsortiert.
   $effect(() => {
-    if (folder !== null && !tree.byId.has(folder)) folder = null;
+    if (folder.folder_id !== null && !tree.byId.has(folder.folder_id)) {
+      folder = spacePlace(folder.group_id);
+    }
+    if (folder.group_id !== null && !tree.groupById.has(folder.group_id)) folder = PERSONAL;
   });
 
   // Gleiche Adresse schon gespeichert? Nur ein Hinweis, speichern bleibt möglich.
@@ -77,7 +88,7 @@
     !duplicate
       ? ""
       : duplicate.folder_id === null
-        ? "Unsortiert"
+        ? placeName(tree, bookmarkPlace(duplicate), "Unsortiert")
         : folderPath(tree, duplicate.folder_id)
             .map((f) => f.name)
             .join(" / "),
@@ -146,7 +157,7 @@
         const created = await api.createBookmark({
           url: url.trim(),
           title: trimmedTitle === "" ? undefined : trimmedTitle,
-          folder_id: folder,
+          place: folder,
         });
         if (favorite) await api.updateBookmark(created.id, { favorite: true });
       });
@@ -155,7 +166,7 @@
     const changes: BookmarkChanges = {};
     if (url.trim() !== bookmark.url) changes.url = url.trim();
     if (trimmedTitle !== bookmark.title) changes.title = trimmedTitle;
-    if (folder !== bookmark.folder_id) changes.folder_id = folder;
+    if (!samePlace(folder, bookmarkPlace(bookmark))) changes.place = folder;
     if (favorite !== bookmark.favorite) changes.favorite = favorite;
     if (Object.keys(changes).length === 0) {
       onclose();

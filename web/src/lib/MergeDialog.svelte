@@ -29,6 +29,12 @@
       .sort((a, b) => a.path.length - b.path.length || a.name.localeCompare(b.name, "de")),
   );
 
+  // Zusammenführen geht nur innerhalb eines Bereichs (eigene Ordner oder eine Gruppe).
+  const mixed = $derived(
+    new Set(ids.filter((id) => tree.byId.has(id)).map((id) => tree.byId.get(id)?.group_id ?? null))
+      .size > 1,
+  );
+
   let target = $state<number | null>(null);
   $effect(() => {
     if (target === null || !options.some((o) => o.id === target && !o.inside)) {
@@ -41,7 +47,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || target === null) return;
+    if (busy || target === null || mixed) return;
     const into = target;
     const sources = options.map((o) => o.id).filter((id) => id !== into);
     const name = tree.byId.get(into)?.name ?? "";
@@ -78,11 +84,17 @@
         </label>
       {/each}
     </fieldset>
+    {#if mixed}
+      <p class="error" role="alert">
+        Ordner aus verschiedenen Bereichen (eigene Ordner und Gruppen) lassen sich nicht
+        zusammenführen. Zuerst in denselben Bereich verschieben.
+      </p>
+    {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="actions">
-      <button type="submit" disabled={busy || target === null}>Zusammenführen</button>
+      <button type="submit" disabled={busy || target === null || mixed}>Zusammenführen</button>
       <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
     </div>
   </form>

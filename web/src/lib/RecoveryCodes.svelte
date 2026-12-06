@@ -2,9 +2,11 @@
   interface Props {
     codes: string[];
     onDone: () => void;
+    /** Eigene Seite (Karte); sonst eingebettet, z. B. in einem Dialog. */
+    page?: boolean;
   }
 
-  let { codes, onDone }: Props = $props();
+  let { codes, onDone, page = true }: Props = $props();
 
   let saved = $state(false);
   let copied = $state(false);
@@ -32,8 +34,8 @@
   }
 </script>
 
-<main class="card">
-  <h1>Wiederherstellungscodes</h1>
+<svelte:element this={page ? "main" : "div"} class="codes" class:card={page}>
+  {#if page}<h1>Wiederherstellungscodes</h1>{/if}
   <p>
     Die Zwei-Faktor-Authentifizierung ist eingerichtet. Bewahre diese Codes sicher auf. Mit ihnen
     kommst du rein, falls du keinen Zugriff auf die Authenticator-App hast. Jeder Code funktioniert
@@ -57,9 +59,14 @@
   </label>
 
   <button type="button" disabled={!saved} onclick={onDone}>Weiter</button>
-</main>
+</svelte:element>
 
 <style>
+  .codes {
+    display: grid;
+    gap: 1rem;
+  }
+
   .card {
     width: min(100%, 28rem);
     margin: 6vh auto 0;
@@ -67,8 +74,6 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    display: grid;
-    gap: 1rem;
   }
 
   h1 {

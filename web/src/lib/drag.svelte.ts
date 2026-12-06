@@ -1,11 +1,15 @@
+import { parseTarget, type DropTarget } from "./dropTarget";
 import { findUrls, normalizeUrl } from "./links";
+
+export { parseTarget, type DropTarget } from "./dropTarget";
 
 // Verschieben von Bookmarks und Ordnern per Ziehen, für Maus und Touch.
 //
 // Maus: Ziehen beginnt nach ein paar Pixeln Bewegung.
 // Touch: Ziehen beginnt nach langem Drücken; kurzes Wischen scrollt normal.
 // Ablageziele sind Elemente mit `data-drop`: Ordner-ID, "none" (Unsortiert),
-// "root" (oberste Ebene, nur für Ordner) oder "fav" (Favoriten, nur für Bookmarks).
+// "root" (oberste Ebene, nur für Ordner), "g:<id>" (Gruppe: Unsortiert bzw.
+// oberste Ebene) oder "fav" (Favoriten, nur für Bookmarks).
 // Ordnerzeilen mit `data-reorder` sind beim Ziehen eines Ordners dreigeteilt: oberer
 // Rand = davor, unterer Rand = danach, Mitte = hinein. Bei `data-reorder="top"`
 // (aufgeklappter Ordner, darunter folgen seine Unterordner) gibt es kein „danach“.
@@ -13,14 +17,6 @@ import { findUrls, normalizeUrl } from "./links";
 export type DragItem =
   | { kind: "bookmark"; id: number; label: string }
   | { kind: "folder"; id: number; label: string; icon: string | null; color: string | null };
-
-/** Ablageziel: Ordner-ID, eines der festen Ziele oder eine Stelle neben einem Ordner. */
-export type DropTarget =
-  | number
-  | "unsorted"
-  | "root"
-  | "favorites"
-  | { place: "before" | "after"; id: number };
 
 /** Anteil der Zeilenhöhe oben und unten, der „davor“ bzw. „danach“ bedeutet. */
 const REORDER_EDGE = 0.3;
@@ -44,17 +40,6 @@ class DragState {
 }
 
 export const drag = new DragState();
-
-export function parseTarget(value: string | null | undefined): DropTarget | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (value === "none") return "unsorted";
-  if (value === "root") return "root";
-  if (value === "fav") return "favorites";
-  const place = /^(before|after):(\d+)$/.exec(value);
-  if (place) return { place: place[1] === "before" ? "before" : "after", id: Number(place[2]) };
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
-}
 
 export function targetAt(x: number, y: number): string | null {
   const element = document.elementFromPoint(x, y);

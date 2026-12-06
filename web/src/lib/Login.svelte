@@ -1,13 +1,18 @@
 <script lang="ts">
-  import { api, ApiError } from "./api";
+  import { api, errorText } from "./api";
+  import Register from "./Register.svelte";
+  import UsernameInput from "./UsernameInput.svelte";
 
   interface Props {
-    setupRequired: boolean;
+    /** Können sich neue Benutzer selbst ein Konto erstellen? */
+    registration: boolean;
     onSuccess: (recoveryCodes: string[] | undefined) => void;
   }
 
-  let { setupRequired, onSuccess }: Props = $props();
+  let { registration, onSuccess }: Props = $props();
 
+  let registering = $state(false);
+  let username = $state("");
   let password = $state("");
   let code = $state("");
   let error = $state("");
@@ -19,12 +24,12 @@
     busy = true;
     error = "";
     try {
-      const result = await api.login(password, code);
+      const result = await api.login(username, password, code);
       password = "";
       code = "";
       onSuccess(result.recovery_codes);
     } catch (e) {
-      error = e instanceof ApiError ? e.message : "Server nicht erreichbar";
+      error = errorText(e);
       code = "";
     } finally {
       busy = false;
@@ -32,47 +37,50 @@
   }
 </script>
 
-<main class="card">
-  <h1>SEBO</h1>
+{#if registering}
+  <Register onSuccess={(codes) => onSuccess(codes)} oncancel={() => (registering = false)} />
+{:else}
+  <main class="card">
+    <h1>SEBO</h1>
 
-  {#if setupRequired}
-    <div class="hint">
-      <strong>Zwei-Faktor-Einrichtung</strong>
-      <p>
-        Öffne das Log des Containers und scanne den QR-Code mit einer Authenticator-App. Melde
-        dich dann mit deinem Passwort und dem Code aus der App an.
-      </p>
-    </div>
-  {/if}
+    <form onsubmit={submit}>
+      <UsernameInput bind:value={username} />
 
-  <form onsubmit={submit}>
-    <label>
-      Passwort
-      <input type="password" bind:value={password} autocomplete="current-password" required />
-    </label>
+      <label>
+        Passwort
+        <input type="password" bind:value={password} autocomplete="current-password" required />
+      </label>
 
-    <label>
-      {setupRequired ? "Code aus der App" : "Code aus der App oder Wiederherstellungscode"}
-      <input
-        type="text"
-        bind:value={code}
-        autocomplete="one-time-code"
-        inputmode={setupRequired ? "numeric" : "text"}
-        autocapitalize="characters"
-        spellcheck="false"
-        required
-      />
-    </label>
+      <label>
+        Code aus der App oder Wiederherstellungscode
+        <input
+          type="text"
+          bind:value={code}
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="64"
+          required
+        />
+      </label>
 
-    {#if error}
-      <p class="error" role="alert">{error}</p>
+      {#if error}
+        <p class="error" role="alert">{error}</p>
+      {/if}
+
+      <button type="submit" disabled={busy}>{busy ? "Anmelden …" : "Anmelden"}</button>
+    </form>
+
+    {#if registration}
+      <div class="register">
+        <span>Noch kein Konto?</span>
+        <button type="button" class="secondary" onclick={() => (registering = true)}>
+          Konto erstellen
+        </button>
+      </div>
     {/if}
-
-    <button type="submit" disabled={busy}>
-      {busy ? "Anmelden …" : setupRequired ? "Einrichten und anmelden" : "Anmelden"}
-    </button>
-  </form>
-</main>
+  </main>
+{/if}
 
 <style>
   .card {
@@ -90,24 +98,12 @@
     text-align: center;
   }
 
-  .hint {
-    margin-bottom: 1.5rem;
-    padding: 0.75rem 1rem;
-    border-left: 3px solid var(--accent);
-    background: var(--bg);
-    font-size: 0.9rem;
-  }
-
-  .hint p {
-    margin: 0.25rem 0 0;
-  }
-
   form {
     display: grid;
     gap: 1rem;
   }
 
-  label {
+  form :global(label) {
     display: grid;
     gap: 0.35rem;
     font-size: 0.9rem;
@@ -116,5 +112,18 @@
   .error {
     margin: 0;
     color: var(--danger);
+  }
+
+  .register {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.9rem;
+    color: var(--muted);
   }
 </style>
