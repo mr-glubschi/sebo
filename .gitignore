@@ -8,4 +8,6 @@ dist/
 .env.*
 .DS_Store
 Thumbs.db
-.claude/settings.local.json
+# Agent files (local only)
+.claude/
+CLAUDE.local.md
