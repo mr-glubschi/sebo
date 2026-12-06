@@ -8,7 +8,6 @@ Self-hosted bookmark manager in the style of Raindrop, deliberately reduced to t
 
 - Everything in the repo and on the console is English: code, comments, test names, log and CLI output, API errors, GUI texts, README, Unraid template, commit messages, release notes.
 - The GUI is English only (no translations).
-- Conversation with the maintainer stays German (Swiss spelling, "ss" instead of "ß").
 
 ## Principles
 
