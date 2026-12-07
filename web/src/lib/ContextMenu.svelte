@@ -2,7 +2,7 @@
   import { menu, type MenuItem } from "./menu.svelte";
   import Icon from "./Icon.svelte";
 
-  // Mit Maus am Zeiger, am Handy als Liste am unteren Rand.
+  // With a mouse at the pointer, on phones as a list at the bottom edge.
   const SHEET_QUERY = "(max-width: 600px), (pointer: coarse)";
 
   let element = $state<HTMLElement>();
@@ -18,7 +18,7 @@
     top = open.y;
   });
 
-  // Nach dem Zeichnen: im Fenster halten und das erste Element fokussieren.
+  // After drawing: keep it inside the window and focus the first item.
   $effect(() => {
     const open = menu.open;
     if (!open || !element) return;
@@ -31,7 +31,7 @@
     items()[0]?.focus();
   });
 
-  // Klick daneben, Scrollen, Größenänderung oder Fensterwechsel schließen das Menü.
+  // A click outside, scrolling, resizing or switching windows closes the menu.
   $effect(() => {
     if (!menu.open) return;
     const outside = (event: Event) => {
@@ -88,8 +88,8 @@
   }
 
   function choose(item: MenuItem) {
-    // Erst schließen (Fokus zurück), dann ausführen: Ein geöffneter Dialog
-    // setzt seinen eigenen Fokus.
+    // Close first (focus back), then run: an opened dialog
+    // sets its own focus.
     menu.close(true);
     item.action();
   }
@@ -178,7 +178,7 @@
     background: color-mix(in srgb, var(--shadow) 40%, transparent);
   }
 
-  /* Handy: Blatt von unten mit großen Zielen */
+  /* Phone: sheet from the bottom with large targets */
   .sheet {
     inset: auto 0 0;
     max-width: none;

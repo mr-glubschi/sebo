@@ -2,153 +2,169 @@
 
 **S**elf-hosted **Bo**okmarks
 
-Eine schlanke, selbst gehostete Bookmark-Verwaltung für Unraid. Bookmarks erscheinen als Karten mit Vorschaubild, sind in Ordnern organisiert, lassen sich als Favorit markieren und per Drag & Drop speichern. Nicht mehr und nicht weniger.
+A lean, self-hosted bookmark manager for Unraid. Bookmarks appear as cards with a preview image, are organized in folders, can be marked as favorites and saved by drag and drop. Several users can share one container and create shared groups. Nothing more, nothing less.
 
-## Funktionen
+## Features
 
-- **Login mit Zwei-Faktor-Authentifizierung**: Passwort plus Code aus einer Authenticator-App (TOTP), dazu Wiederherstellungscodes
-- **Bookmarks per Drag & Drop speichern**: Link aus einem anderen Tab, der Adressleiste oder der Lesezeichenleiste auf die Seite ziehen. Auf einem Ordner in der Seitenleiste abgelegt, landet er direkt dort. Mehrere Links auf einmal gehen auch.
-- **Manuell hinzufügen**: über „Hinzufügen“ Adresse, Name und Ordner eingeben. Der Titel der Seite wird vorgeschlagen, ein Hinweis erscheint, wenn die Adresse schon gespeichert ist.
-- **Vorschaubilder**: das Vorschaubild der Webseite (`og:image`), sonst das Favicon, sonst ein farbiger Anfangsbuchstabe
-- **Drei Ansichten**: Karten, Liste und Kompakt, sortiert nach Name oder Datum. Ansicht und Sortierung merkt sich der Browser.
-- **Favoriten**: Bookmarks als Favorit markieren. Die Favoriten sind die Startseite; „Alle Bookmarks“ liegt unter `/alle`.
-- **Nach Ordnern gruppiert**: Ein Knopf neben der Ansichtswahl zeigt alle Bookmarks in Abschnitten pro Ordner, in der Reihenfolge der Seitenleiste und mit Unsortiert am Ende. In einem Ordner kommen so auch alle Unterordner mit. Funktioniert auch mit Suche und Favoriten.
-- **Ordner und Unterordner**: bis zu 32 Ebenen tief, jeweils mit eigenem Symbol und eigener Farbe. Die Reihenfolge bestimmst du selbst: Ordner an den oberen oder unteren Rand eines anderen Ordners ziehen, neue Ordner kommen ans Ende. Bookmarks und Ordner mit der Maus auf einen Ordner ziehen, am Handy lange drücken und ziehen, oder über „Verschieben nach …“. Ein Unterordner kommt auf die oberste Ebene, indem man ihn auf „Hierher: oberste Ebene“ über dem Ordnerbaum zieht.
-- **Kontextmenü**: Rechtsklick (oder der ⋯-Knopf, am Handy) auf ein Bookmark oder einen Ordner bietet die wichtigsten Aktionen: öffnen, bearbeiten, als Favorit markieren, verschieben, Link kopieren, löschen.
-- **Mehrfachauswahl**: Mit der Maus den Kreis anklicken, der beim Überfahren eines Bookmarks oben links erscheint, oder im Kontextmenü „Auswählen“ wählen. Dann weitere Einträge anklicken bzw. antippen (Umschalt-Klick wählt einen Bereich). Ausgewählte Bookmarks lassen sich gemeinsam verschieben, als Favorit markieren oder löschen, ausgewählte Ordner gemeinsam verschieben, löschen oder zusammenführen.
-- **Live-Suche**: unscharfe Suche nach Name und Domain, Treffer erscheinen beim Tippen. Tippfehler und Umlaute sind kein Problem („arzte“ findet „Ärzte“). Taste `/` springt ins Suchfeld, Enter öffnet den ersten Treffer.
-- **Import und Export**: im HTML-Format, das alle Browser und Raindrop beherrschen. Ordner bleiben erhalten, doppelte Adressen werden übersprungen. Favoriten, Ordner-Symbole und -Farben kennt das Format nicht, sie gehen beim Export verloren.
-- **Handy-tauglich**: als Web-App installierbar; unter Android Links direkt über „Teilen“ speichern
-- **Automatische Sicherung**: tägliche Kopie der Datenbank, die letzten 7 Tage werden aufbewahrt
-- **Hell und dunkel**: Farben nach [Catppuccin](https://catppuccin.com/) (Latte hell, Mocha dunkel). Der Knopf neben „Exportieren“ wechselt zwischen System, Hell und Dunkel; Standard ist System. Die Wahl merkt sich der Browser.
+- **Multiple users**: sign in with username, password and a code from an authenticator app (TOTP), plus recovery codes. Two-factor authentication is mandatory. Everyone only sees their own bookmarks and those of their groups.
+- **Groups**: shared spaces with their own folders and links, see [Groups](#groups)
+- **Self-service account**: change username and password, set up two-factor again (new app, new recovery codes), delete the account
+- **Save bookmarks by drag and drop**: drag a link from another tab, the address bar or the bookmarks bar onto the page. Dropped on a folder in the sidebar, it goes straight there. Several links at once work too.
+- **Add manually**: enter address, name and folder via “Add”. The page title is suggested, and a hint appears if the address is already saved.
+- **Preview images**: the page's preview image (`og:image`), otherwise the favicon, otherwise a colored initial
+- **Three views**: cards, list and compact, sorted by name or date. The browser remembers view and sorting.
+- **Favorites**: mark bookmarks as favorites. The favorites are the start page; “All bookmarks” is at `/all`. Every user has their own favorites, also for links in groups.
+- **Grouped by folder**: a button next to the view selection shows all bookmarks in sections per folder, in the order of the sidebar: first your own folders and your own unsorted bookmarks, then each group. Inside a folder this includes all subfolders. Also works with search and favorites.
+- **Folders and subfolders**: up to 32 levels deep, each with its own icon and color. You decide the order: drag a folder to the top or bottom edge of another folder, new folders go to the end. Drag bookmarks and folders onto a folder with the mouse, long-press and drag on a phone, or use “Move to …”. A subfolder moves to the top level when you drag it onto “Drop here: top level” above the folder tree.
+- **Context menu**: right-click (or the ⋯ button, on phones) on a bookmark or folder offers the most important actions: open, edit, mark as favorite, move, copy link, delete.
+- **Multi-selection**: click the circle that appears at the top left when hovering over a bookmark with the mouse, or choose “Select” in the context menu. Then click or tap more entries (Shift-click selects a range). Selected bookmarks can be moved, marked as favorites or deleted together, selected folders can be moved, deleted or merged together.
+- **Live search**: fuzzy search by name and domain, hits appear while typing. Typos and accents are no problem (“arger” finds “Ärger”). The `/` key jumps to the search field, Enter opens the first hit.
+- **Import and export**: in the HTML format that all browsers and Raindrop understand. Folders are kept, duplicate addresses are skipped. Imports always go into your own folders, the export contains each group as a separate folder. The format has no fields for favorites, folder icons and colors, so they are lost on export.
+- **Phone-friendly**: installable as a web app; on Android save links directly via “Share”
+- **Automatic backup**: a daily copy of the database, the last 7 days are kept
+- **Light and dark**: colors from [Catppuccin](https://catppuccin.com/) (Latte light, Mocha dark). The button next to “Export” switches between system, light and dark; the default is system. The browser remembers the choice.
 
-Gespeichert werden nur Titel, URL und Vorschaubilder, keine Seiteninhalte. Die Bilder liefert SEBO selbst aus, fremde Seiten erfahren also nicht, wann du deine Bookmarks ansiehst.
+Only title, URL and preview images are stored, no page content. SEBO serves the images itself, so other sites don't learn when you look at your bookmarks.
 
-Ein Container ist für genau einen Benutzer gedacht. Für mehrere Benutzer legst du mehrere Container an.
+### Who can see what?
 
-## Installation auf Unraid
+Every user only sees their own folders and links and those of the groups they are a member of. SEBO does not encrypt the data, though: **whoever runs the server can read all links of all users** (in the database, the backups and the preview images). Other self-hosted bookmark managers such as linkding or Linkwarden work the same way. Only create an account on a SEBO whose operator you trust.
 
-### 1. Container anlegen
+## Groups
 
-**Mit Vorlage (empfohlen):**
+A group is a shared space with its own folders and links. It appears in the sidebar as a separate section below “Folders”, with its own “Unsorted”.
 
-1. In der Unraid-Konsole die Vorlage herunterladen:
+- **Create**: “New group” in the sidebar. Whoever creates it is the first member.
+- **Invite**: via the group's ⋯ menu, by username. The feedback is always the same, even if the name does not exist, so usernames cannot be probed. You can see whether someone accepted in the member list of the invite dialog.
+- **Accept or decline an invitation**: open invitations are shown in the sidebar. Nobody notices a decline.
+- **Equal rights**: there is no owner. Every member can create, edit, delete and sort folders and links, rename the group and invite more people. There is no trash. So only invite people you trust.
+- **Moving**: links and folders can be dragged back and forth between your own folders and a group, or moved via “Move to …”. They are moved, not copied. Merging only works within the same space.
+- **Leaving**: via the group's ⋯ menu. When the last member leaves, the group and all its folders and links are permanently deleted. The dialog points this out.
+- **Freshness**: changes by other members appear the next time the page loads or when you return to the tab.
+
+## Installation on Unraid
+
+### 1. Create the container
+
+**With the template (recommended):**
+
+1. Download the template in the Unraid console:
 
    ```sh
    wget -O /boot/config/plugins/dockerMan/templates-user/my-sebo.xml https://raw.githubusercontent.com/mr-glubschi/sebo/main/unraid/sebo.xml
    ```
 
-2. **Docker → Add Container** öffnen und bei **Template** „sebo“ auswählen.
-3. Ein **Passwort** mit mindestens 12 Zeichen eintragen und bei Bedarf Port und Datenpfad anpassen.
-4. **Apply** klicken.
+2. Open **Docker → Add Container** and select “sebo” under **Template**.
+3. Adjust port and data path if needed. Set **Registration** to `true` if others should create their own accounts (see below).
+4. Click **Apply**.
 
-Die Vorlage setzt bereits die empfohlenen Sicherheitsoptionen (siehe unten).
+The template already sets the recommended security options (see below).
 
-**Von Hand:** **Docker → Add Container** öffnen und folgende Werte eintragen:
+**By hand:** open **Docker → Add Container** and enter the following values:
 
-| Feld | Wert |
+| Field | Value |
 |---|---|
 | Name | `sebo` |
 | Repository | `ghcr.io/mr-glubschi/sebo:latest` |
 | Network Type | `bridge` |
-| Port | Container `8080` → Host z. B. `8080` |
-| Pfad | Container `/data` → Host `/mnt/user/appdata/sebo` |
-| Variable `PASSWORD` | dein Login-Passwort, mindestens 12 Zeichen (Feld als *Masked* anlegen) |
+| Port | container `8080` → host e.g. `8080` |
+| Path | container `/data` → host `/mnt/user/appdata/sebo` |
 | Variable `TZ` | `Europe/Berlin` |
 | Extra Parameters | `--security-opt=no-new-privileges --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --read-only --tmpfs=/tmp --memory=512m --pids-limit=256` |
 
-Die Extra Parameters härten den Container: Er darf keine zusätzlichen Rechte erlangen, hat nur die drei Fähigkeiten, die er zum Start braucht (Rechte auf `/data` setzen und auf den Benutzer `PUID`/`PGID` wechseln), kann außerhalb von `/data` nichts schreiben und höchstens 512 MB Arbeitsspeicher belegen (im Alltag braucht SEBO nur einen Bruchteil davon). SEBO selbst läuft nie als root.
+The extra parameters harden the container: it cannot gain additional privileges, only has the three capabilities it needs to start (set the permissions on `/data` and switch to the user `PUID`/`PGID`), cannot write anything outside `/data` and can use at most 512 MB of memory (in everyday use SEBO only needs a fraction of that). SEBO itself never runs as root.
 
-### 2. Zwei-Faktor-Authentifizierung einrichten
+### 2. Create the first user
 
-1. In Unraid beim Container auf das Symbol klicken und **Logs** öffnen.
-2. Im Log steht ein QR-Code. Diesen mit einer Authenticator-App scannen (z. B. Aegis, Google Authenticator, 1Password). Wird der QR-Code verzerrt angezeigt, steht darunter die `otpauth://`-Adresse zum manuellen Eintragen.
-3. Die Weboberfläche öffnen (`http://<unraid-ip>:8080`), mit dem Passwort anmelden und den Code aus der App eingeben.
-4. Die angezeigten **Wiederherstellungscodes** sicher aufbewahren. Mit ihnen kommst du rein, falls das Handy verloren geht.
-
-Nach der Bestätigung erscheint der QR-Code nicht mehr im Log. Die alten Log-Einträge bleiben aber stehen, bis der Container neu erstellt wird (z. B. durch Bearbeiten und **Apply** in Unraid). Mach das einmal nach der Einrichtung, dann ist das Geheimnis auch aus dem Log verschwunden. Falls du Unraid-Logs an einen Syslog-Server weiterleitest, landet der QR-Code dort ebenfalls. Richte 2FA in diesem Fall am besten vor dem Einschalten der Weiterleitung ein oder setze 2FA danach einmal zurück.
-
-### 3. 2FA zurücksetzen
-
-Falls weder Authenticator-App noch Wiederherstellungscodes verfügbar sind, in der Unraid-Konsole ausführen:
+Run in the Unraid console (name: 3–32 characters of lowercase letters, digits and `. _ -`):
 
 ```sh
-docker exec sebo reset-2fa
+docker exec -it sebo add-user anna
 ```
 
-Der neue QR-Code erscheint direkt in der Konsole, in der du den Befehl ausführst (und bis zur Bestätigung auch beim nächsten Start im Log). Alle Sitzungen werden abgemeldet, ein Neustart ist nicht nötig.
+1. Enter the password twice (at least 12 characters).
+2. A QR code appears in the console. Scan it with an authenticator app (e.g. Aegis, 2FAS, Google Authenticator, 1Password). If the QR code is displayed distorted, the `otpauth://` address for manual entry is shown below it.
+3. Open the web interface (`http://<unraid-ip>:8080`) and sign in with username, password and the code from the app.
+4. Keep the **recovery codes** shown in a safe place. They let you in if you lose your phone.
 
-### Passwort ändern
+The QR code is only shown in the console of the command, never in the container log.
 
-Neues Passwort in der Variable `PASSWORD` (oder `PASSWORD_HASH`) eintragen und den Container neu starten. SEBO erkennt die Änderung beim Start und meldet alle Geräte ab. Auch ein Wechsel zwischen `PASSWORD` und `PASSWORD_HASH` gilt als Änderung.
+### Self-registration (optional)
 
-### Passwort nicht im Klartext speichern (optional)
+With `REGISTRATION=true` the sign-in page shows “Create account”. New users choose a name and password, scan the QR code directly in the browser and confirm it with a code. Only then does the account exist. Anyone who can reach the page can create an account this way and use storage and the fetching of titles and images. So only turn registration on while you need it, or only if SEBO is not publicly reachable.
 
-Unraid speichert Umgebungsvariablen im Klartext in der Template-Datei, und sie sind per `docker inspect` sichtbar. Wer das vermeiden möchte, erzeugt einen Hash:
+## Managing users
 
-```sh
-docker exec -it sebo hash-password
-```
+There is no admin interface. Everything runs through the container's console, a restart is never needed:
 
-Den ausgegebenen Wert als Variable `PASSWORD_HASH` eintragen und `PASSWORD` entfernen. Der Hash enthält `$`-Zeichen. In der Unraid-Oberfläche ist das kein Problem, in einer `docker-compose.yml` muss jedes `$` als `$$` geschrieben werden.
+| Command | Effect |
+|---|---|
+| `docker exec -it sebo add-user <name>` | create a user, the QR code for the authenticator app appears in the console |
+| `docker exec sebo list-users` | list all users |
+| `docker exec -it sebo reset-password <name>` | set a new password, signs out all of the user's devices |
+| `docker exec -it sebo reset-2fa <name>` | reset two-factor (e.g. phone and recovery codes lost), new QR code in the console, all devices are signed out |
+| `docker exec -it sebo delete-user <name>` | delete a user with all their own folders, links and images. Groups in which they are the last member are deleted too. |
 
-## Umgebungsvariablen
+Without `-it` the password can also be passed via standard input, e.g. `echo 'new-password' | docker exec -i sebo reset-password anna`. It then ends up in the console history, though.
 
-| Variable | Pflicht | Standard | Beschreibung |
+Everything else every user does themselves under **Account** (the button with the username at the bottom of the sidebar): change username, change password (signs out other devices), set up two-factor again and delete the account. Each of these actions requires the password and a code. Two-factor authentication cannot be turned off.
+
+## Environment variables
+
+| Variable | Required | Default | Description |
 |---|---|---|---|
-| `PASSWORD` | eins von beiden | – | Passwort für den Login, mindestens 12 Zeichen |
-| `PASSWORD_HASH` | eins von beiden | – | Hash des Passworts statt Klartext (siehe oben) |
-| `PUID` / `PGID` | nein | `99` / `100` | Benutzer und Gruppe, denen die Daten gehören |
-| `TZ` | nein | `Europe/Berlin` | Zeitzone |
-| `TRUST_PROXY` | nein | `false` | auf `true` setzen, wenn SEBO hinter einem Reverse Proxy läuft |
-| `ALLOWED_HOSTS` | nein | – | Kommagetrennte Liste der Adressen, unter denen SEBO erreichbar ist, z. B. `sebo.example.com,192.168.1.5`. Andere werden abgewiesen (Schutz vor DNS-Rebinding). Empfohlen. |
-| `ALLOW_PRIVATE_URLS` | nein | `false` | auf `true` setzen, damit SEBO auch von internen Adressen (z. B. `192.168.x.x`) Titel und Favicon abruft |
-| `LOG_LEVEL` | nein | `info` | Ausführlichkeit des Logs (`error`, `warn`, `info`, `debug`) |
-| `PORT` | nein | `8080` | Port im Container |
+| `REGISTRATION` | no | `false` | set to `true` so new users can create their own account on the sign-in page |
+| `PUID` / `PGID` | no | `99` / `100` | user and group that own the data |
+| `TZ` | no | `Europe/Berlin` | time zone |
+| `TRUST_PROXY` | no | `false` | set to `true` if SEBO runs behind a reverse proxy |
+| `ALLOWED_HOSTS` | no | – | comma-separated list of the addresses SEBO is reachable at, e.g. `sebo.example.com,192.168.1.5`. Others are rejected (protection against DNS rebinding). Recommended. |
+| `ALLOW_PRIVATE_URLS` | no | `false` | set to `true` so SEBO also fetches titles and favicons from internal addresses (e.g. `192.168.x.x`) |
+| `LOG_LEVEL` | no | `info` | log verbosity (`error`, `warn`, `info`, `debug`) |
+| `PORT` | no | `8080` | port inside the container |
 
-### Bookmarks auf interne Dienste
+### Bookmarks to internal services
 
-Bookmarks auf Dienste im Heimnetz (Home Assistant, Unraid-Oberfläche usw.) lassen sich immer speichern. Standardmäßig ruft SEBO von solchen Adressen aber keine Titel und Bilder ab. Das verhindert, dass jemand über SEBO Geräte in deinem Netz ansprechen kann. Wenn du auch dort automatische Favicons möchtest, setze `ALLOW_PRIVATE_URLS=true`.
+Bookmarks to services on your home network (Home Assistant, the Unraid interface etc.) can always be saved. By default, however, SEBO does not fetch titles and images from such addresses. This prevents anyone from reaching devices on your network through SEBO. If you want automatic favicons there too, set `ALLOW_PRIVATE_URLS=true`.
 
-Eine Lücke lässt sich nicht allgemein schließen: Eine fremde Webseite kann SEBO auf deine eigene öffentliche IP-Adresse weiterleiten. Manche Router (z. B. FRITZ!Box) antworten darauf aus dem Heimnetz mit ihrer Oberfläche. SEBO liest dabei nur Titel und Bilder, sendet nichts und kann sich nirgends anmelden. Wer das ausschließen will, schaltet am Router den Zugriff auf die Oberfläche über die öffentliche Adresse ab.
+One gap cannot be closed in general: a foreign web page can redirect SEBO to your own public IP address. Some routers (e.g. FRITZ!Box) answer that from the home network with their interface. SEBO only reads titles and images, sends nothing and cannot sign in anywhere. If you want to rule this out, disable access to the router interface via the public address.
 
-## Zugriff von außen
+## Access from outside
 
-Die App sollte nicht direkt ins Internet gestellt werden. Für den Zugriff von unterwegs empfiehlt sich ein Reverse Proxy mit HTTPS (z. B. Nginx Proxy Manager, SWAG) oder ein VPN (z. B. WireGuard, Tailscale). Für die Installation als Web-App am Handy ist HTTPS erforderlich.
+The app should not be exposed directly to the internet. For access on the go, use a reverse proxy with HTTPS (e.g. Nginx Proxy Manager, SWAG) or a VPN (e.g. WireGuard, Tailscale). Installing it as a web app on a phone requires HTTPS.
 
-- Hinter einem Reverse Proxy `TRUST_PROXY=true` setzen.
-- `ALLOWED_HOSTS` auf deine Domain (und ggf. die LAN-Adresse) setzen.
-- SEBO braucht eine eigene (Sub-)Domain, z. B. `sebo.example.com`. Ein Unterpfad wie `example.com/sebo` wird nicht unterstützt.
+- Behind a reverse proxy set `TRUST_PROXY=true`.
+- Set `ALLOWED_HOSTS` to your domain (and the LAN address, if needed).
+- SEBO needs its own (sub)domain, e.g. `sebo.example.com`. A subpath like `example.com/sebo` is not supported.
 
 ## Updates
 
-- `latest` (Standard in der Vorlage) bekommt immer die neueste Version, auch neue Hauptversionen. Lies vor einem Update auf eine neue Hauptversion (z. B. 2.0) die Release-Notizen, dort stehen nötige Anpassungen.
-- `:1` bekommt nur Updates ohne inkompatible Änderungen. Für feste Versionen `:1.2.3` oder `:1.2` verwenden.
-- Vor jeder Änderung an der Datenbankstruktur legt SEBO automatisch eine Sicherung an. Ein Wechsel auf eine ältere Version wird nicht unterstützt. Spiele dafür die Sicherung von vor dem Update ein.
+- `latest` (the default in the template) always gets the newest version, including new major versions. Before updating to a new major version (e.g. 2.0), read the release notes, they describe the necessary adjustments.
+- `:2` only gets updates without incompatible changes. For fixed versions use `:2.0.0` or `:2.0`.
+- Before every change to the database structure SEBO automatically creates a backup. Switching to an older version is not supported. Restore the backup from before the update instead.
 
 ## Backup
 
-Alle Daten liegen im Ordner `/mnt/user/appdata/sebo`:
+All data is in the folder `/mnt/user/appdata/sebo`:
 
-- `app.db`: Bookmarks, Ordner und Einstellungen
-- `images/`: Vorschaubilder und Favicons
-- `backups/`: tägliche Sicherungen der Datenbank als `sebo-JJJJMMTT.db` (die letzten 7, Datum in UTC), dazu Sicherungen vor Datenbank-Updates
+- `app.db`: users, groups, bookmarks, folders and settings
+- `images/`: preview images and favicons
+- `backups/`: daily backups of the database as `sebo-YYYYMMDD.db` (the last 7, date in UTC), plus backups before database updates
 
-Die Datenbank und die Sicherungen enthalten das 2FA-Geheimnis. SEBO macht den Ordner deshalb nur für den eigenen Benutzer (`PUID`) lesbar. Gib `appdata/sebo` nicht per SMB frei und bewahre Kopien sicher auf.
+The database and the backups contain the 2FA secrets of all users. SEBO therefore makes the folder readable only for its own user (`PUID`). Don't share `appdata/sebo` via SMB and keep copies safe.
 
-Die Dateien in `backups/` sind immer in sich stimmig und lassen sich auch im laufenden Betrieb sicher kopieren. Vorschaubilder sind nicht enthalten, SEBO lädt sie bei Bedarf neu („Titel und Bilder neu laden“). Zusätzlich lässt sich jederzeit ein HTML-Export über die Weboberfläche erstellen.
+The files in `backups/` are always consistent and can safely be copied while SEBO is running. Preview images are not included, SEBO fetches them again when needed (“Reload title and images”). In addition, you can create an HTML export via the web interface at any time.
 
-**Sicherung einspielen:** Container stoppen, `app.db` durch die gewünschte Sicherung ersetzen (umbenennen in `app.db`), die Dateien `app.db-wal` und `app.db-shm` löschen, falls vorhanden, Container starten.
+**Restoring a backup:** stop the container, replace `app.db` with the desired backup (rename it to `app.db`), delete the files `app.db-wal` and `app.db-shm` if present, start the container.
 
-## Am Handy
+## On the phone
 
-- **Android (Chrome):** SEBO über HTTPS öffnen, im Menü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“. Danach erscheint SEBO im „Teilen“-Menü anderer Apps: Link teilen, SEBO wählen, Ordner aussuchen, speichern.
-- **iPhone (Safari):** „Teilen“ → „Zum Home-Bildschirm“. iOS unterstützt kein Teilen an Web-Apps. Link kopieren und im „Hinzufügen“-Dialog mit dem Einfügen-Knopf übernehmen. Die installierte Web-App hat eigene Cookies, du meldest dich dort einmal neu an.
-- Zum Verschieben ein Bookmark oder einen Ordner lange drücken und auf einen Ordner im Menü ziehen. Ordner lassen sich so auch umsortieren: an den oberen oder unteren Rand eines anderen Ordners ziehen.
-- Der ⋯-Knopf auf Karten und Ordnern öffnet das Menü mit allen Aktionen, darunter „Auswählen“ für die Mehrfachauswahl.
+- **Android (Chrome):** open SEBO via HTTPS, choose “Add to Home screen” or “Install app” in the menu. SEBO then appears in the “Share” menu of other apps: share a link, choose SEBO, pick a folder, save.
+- **iPhone (Safari):** “Share” → “Add to Home Screen”. iOS does not support sharing to web apps. Copy the link and paste it with the paste button in the “Add” dialog. The installed web app has its own cookies, so you sign in there once more.
+- To move a bookmark or folder, long-press it and drag it onto a folder in the menu. Folders can be reordered this way too: drag them to the top or bottom edge of another folder.
+- The ⋯ button on cards and folders opens the menu with all actions, including “Select” for multi-selection.
 
-## Lizenz
+## License
 
-SEBO steht unter der [GNU Affero General Public License v3.0](LICENSE). Du darfst SEBO frei nutzen, verändern und weitergeben. Wer eine veränderte Version weitergibt oder als Webdienst für andere betreibt, muss den geänderten Quellcode unter derselben Lizenz zugänglich machen.
+SEBO is licensed under the [GNU Affero General Public License v3.0](LICENSE). You may freely use, modify and share SEBO. Anyone who distributes a modified version or runs it as a web service for others must make the modified source code available under the same license.
 
-Die Ordner-Symbole stammen aus [Lucide](https://lucide.dev) (ISC-Lizenz, siehe `web/public/licenses/lucide.txt`).
+The folder icons come from [Lucide](https://lucide.dev) (ISC license, see `web/public/licenses/lucide.txt`).

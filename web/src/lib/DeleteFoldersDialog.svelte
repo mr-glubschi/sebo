@@ -25,13 +25,13 @@
   const names = $derived(
     ids.flatMap((id) => {
       const name = tree.byId.get(id)?.name;
-      return name === undefined ? [] : [`„${name}“`];
+      return name === undefined ? [] : [`“${name}”`];
     }),
   );
   const shown = $derived(
     names.length <= 5
       ? names.join(", ")
-      : `${names.slice(0, 5).join(", ")} und ${names.length - 5} weitere`,
+      : `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`,
   );
 
   async function remove() {
@@ -43,7 +43,7 @@
       const [only] = ids;
       if (ids.length === 1 && only !== undefined) await api.deleteFolder(only, mode);
       else await api.deleteFolders(ids, mode);
-      toasts.show(ids.length === 1 ? "Ordner gelöscht" : `${ids.length} Ordner gelöscht`);
+      toasts.show(ids.length === 1 ? "Folder deleted" : `${ids.length} folders deleted`);
       ondeleted(ids);
       onchanged();
       onclose();
@@ -56,7 +56,7 @@
   }
 </script>
 
-<Modal title={ids.length === 1 ? "Ordner löschen" : `${ids.length} Ordner löschen`} {onclose}>
+<Modal title={ids.length === 1 ? "Delete folder" : `Delete ${ids.length} folders`} {onclose}>
   <div class="body">
     <p class="names">{shown}</p>
     <DeleteFolderChoice {tree} {bookmarks} {ids} bind:contents bind:empty />
@@ -66,9 +66,9 @@
     <div class="actions">
       <!-- svelte-ignore a11y_autofocus -->
       <button type="button" class="danger" disabled={busy} onclick={remove} autofocus>
-        Wirklich löschen
+        Delete
       </button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </div>
 </Modal>

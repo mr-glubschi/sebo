@@ -1,8 +1,8 @@
 {
   "name": "SEBO Bookmarks",
   "short_name": "SEBO",
-  "description": "Selbst gehostete Bookmarks",
-  "lang": "de",
+  "description": "Self-hosted bookmarks",
+  "lang": "en",
   "id": "/",
   "start_url": "/",
   "scope": "/",

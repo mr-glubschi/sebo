@@ -11,5 +11,7 @@
     "skipLibCheck": true,
     "types": ["svelte", "vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"],
+  // Tests run with `node --test` (Node runs TypeScript directly).
+  "exclude": ["src/**/*.test.ts"]
 }

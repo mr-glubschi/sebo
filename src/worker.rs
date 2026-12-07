@@ -1,10 +1,10 @@
-//! Hintergrund-Abruf von Titel, Vorschaubild und Favicon.
+//! Background fetch of title, preview image and favicon.
 //!
-//! Offene Bookmarks stehen mit `meta_status = 'pending'` in der Datenbank.
-//! Dadurch geht nach einem Neustart nichts verloren. Höchstens `PARALLEL`
-//! Bookmarks werden gleichzeitig abgerufen. Jeder Versuch wird gezählt;
-//! nach `library::MAX_FETCH_ATTEMPTS` (z. B. weil der Container beim
-//! Verarbeiten abgestürzt ist) gilt das Bookmark als fehlgeschlagen.
+//! Open bookmarks are stored with `meta_status = 'pending'` in the database,
+//! so nothing is lost after a restart. At most `PARALLEL` bookmarks
+//! are fetched at the same time. Every attempt is counted; after
+//! `library::MAX_FETCH_ATTEMPTS` (e.g. because the container crashed
+//! while processing) the bookmark counts as failed.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -29,19 +29,19 @@ pub const MAX_HTML_BYTES: usize = 1024 * 1024;
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_ICON_ATTEMPTS: usize = 3;
 const IDLE_CHECK: Duration = Duration::from_secs(60);
-/// Gesamtfrist für Seite, Vorschaubild und Favicons eines Bookmarks.
+/// Overall deadline for the page, preview image and favicons of a bookmark.
 const FETCH_DEADLINE: Duration = Duration::from_secs(30);
-/// Frist für rechenintensive Arbeit (HTML-Parsing, Bilder).
+/// Deadline for CPU-intensive work (HTML parsing, images).
 const CPU_DEADLINE: Duration = Duration::from_secs(10);
 
-/// Begrenzt rechen- und speicherintensive Bildverarbeitung auf zwei
-/// gleichzeitige Aufgaben, unabhängig von der Zahl paralleler Abrufe.
+/// Limits CPU- and memory-intensive image processing to two
+/// tasks at a time, independent of the number of parallel fetches.
 static CPU: Semaphore = Semaphore::const_new(2);
 
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
-        // Laufende Abrufe: Task-ID → Bookmark-ID. Frei werdende Plätze werden
-        // sofort nachgefüllt, ein langsamer Abruf hält die anderen nicht auf.
+        // Running fetches: task ID → bookmark ID. Freed slots are refilled
+        // immediately, so one slow fetch does not hold up the others.
         let mut tasks = JoinSet::new();
         let mut running: HashMap<tokio::task::Id, i64> = HashMap::new();
         loop {
@@ -64,7 +64,7 @@ pub fn spawn(state: AppState) {
                         }
                     }
                     Err(error) => {
-                        tracing::error!("Offene Bookmarks nicht lesbar: {error}");
+                        tracing::error!("Cannot read open bookmarks: {error}");
                         if tasks.is_empty() {
                             tokio::time::sleep(IDLE_CHECK).await;
                             continue;
@@ -86,13 +86,13 @@ pub fn spawn(state: AppState) {
                     let id = match finished {
                         Ok((id, ())) => id,
                         Err(error) => {
-                            tracing::error!("Abruf abgebrochen: {error}");
+                            tracing::error!("Fetch aborted: {error}");
                             error.id()
                         }
                     };
                     running.remove(&id);
                 }
-                // Neue Bookmarks: freie Plätze sofort belegen.
+                // New bookmarks: fill free slots right away.
                 () = state.worker.notified(), if tasks.len() < PARALLEL => {}
             }
         }
@@ -100,7 +100,7 @@ pub fn spawn(state: AppState) {
 }
 
 pub(crate) async fn process(state: &AppState, id: i64) {
-    // Zählt den Versuch, bevor gearbeitet wird.
+    // Count the attempt before doing the work.
     let url = match state
         .db
         .call(move |conn| library::begin_fetch(conn, id))
@@ -109,7 +109,7 @@ pub(crate) async fn process(state: &AppState, id: i64) {
         Ok(Some(url)) => url,
         Ok(None) => return,
         Err(error) => {
-            tracing::error!("Bookmark {id} nicht lesbar: {error}");
+            tracing::error!("Cannot read bookmark {id}: {error}");
             return;
         }
     };
@@ -121,7 +121,7 @@ pub(crate) async fn process(state: &AppState, id: i64) {
             match timeout(FETCH_DEADLINE, work).await {
                 Ok(result) => result,
                 Err(_) => {
-                    tracing::info!("Abruf von {url} hat zu lange gedauert");
+                    tracing::info!("Fetching {url} took too long");
                     files.discard().await;
                     FetchResult::failed()
                 }
@@ -137,21 +137,21 @@ pub(crate) async fn process(state: &AppState, id: i64) {
         .await;
     match stored {
         Ok(true) => files.commit().await,
-        // Bookmark wurde inzwischen gelöscht oder die URL geändert:
-        // die neuen Bilder gehören nicht mehr dazu.
+        // The bookmark was deleted or its URL changed in the meantime:
+        // the new images no longer belong to it.
         Ok(false) => {
-            tracing::debug!("Bookmark {id} hat sich während des Abrufs geändert");
+            tracing::debug!("Bookmark {id} changed during the fetch");
             files.discard().await;
         }
         Err(error) => {
-            tracing::error!("Ergebnis für Bookmark {id} nicht speicherbar: {error}");
+            tracing::error!("Cannot store result for bookmark {id}: {error}");
             files.discard().await;
         }
     }
 }
 
-/// Neu geschriebene Bilder. Sie liegen zunächst unter einem temporären
-/// Namen und werden erst nach dem Speichern in der Datenbank übernommen.
+/// Newly written images. They are first stored under a temporary name
+/// and only take over once the database has been updated.
 #[derive(Default)]
 struct NewFiles(Vec<(PathBuf, PathBuf)>);
 
@@ -164,7 +164,7 @@ impl NewFiles {
                 true
             }
             Err(error) => {
-                tracing::error!("Bild {} nicht speicherbar: {error}", target.display());
+                tracing::error!("Cannot store image {}: {error}", target.display());
                 let _ = tokio::fs::remove_file(&temporary).await;
                 false
             }
@@ -174,7 +174,7 @@ impl NewFiles {
     async fn commit(self) {
         for (temporary, target) in self.0 {
             if let Err(error) = tokio::fs::rename(&temporary, &target).await {
-                tracing::error!("Bild {} nicht übernehmbar: {error}", target.display());
+                tracing::error!("Cannot take over image {}: {error}", target.display());
                 let _ = tokio::fs::remove_file(&temporary).await;
             }
         }
@@ -187,7 +187,7 @@ impl NewFiles {
     }
 }
 
-/// Holt Seite, Vorschaubild und Favicon.
+/// Fetches the page, preview image and favicon.
 async fn fetch_all(
     fetcher: &Fetcher,
     url: &Url,
@@ -209,9 +209,9 @@ async fn fetch_all(
             return result;
         }
         Err(error) => {
-            tracing::info!("Seite {url} nicht abrufbar: {error}");
+            tracing::info!("Cannot fetch page {url}: {error}");
             result.status = MetaStatus::Failed;
-            // Favicon trotzdem versuchen, viele Seiten sperren nur Bots.
+            // Try the favicon anyway, many sites only block bots.
             meta::PageMeta {
                 icons: url.join("/favicon.ico").into_iter().collect(),
                 ..Default::default()
@@ -239,7 +239,7 @@ async fn fetch_all(
     result
 }
 
-/// Ruft nur den Titel einer Seite ab (für den „+“-Dialog).
+/// Fetches only the title of a page (for the "+" dialog).
 pub async fn fetch_title(fetcher: &Fetcher, url: &Url) -> Option<String> {
     timeout(FETCH_DEADLINE, fetch_page(fetcher, url))
         .await
@@ -262,7 +262,7 @@ async fn fetch_page(fetcher: &Fetcher, url: &Url) -> Result<meta::PageMeta, Fetc
         .as_deref()
         .is_none_or(|kind| kind.contains("html"));
     if !is_html {
-        // Direkter Link auf PDF, Bild usw.: kein HTML auszuwerten.
+        // Direct link to a PDF, image etc.: no HTML to evaluate.
         return Ok(meta::PageMeta {
             icons: response.url.join("/favicon.ico").into_iter().collect(),
             ..Default::default()
@@ -283,19 +283,19 @@ async fn fetch_processed(
     let response = fetcher
         .get(url, "image/*,*/*;q=0.5", MAX_IMAGE_BYTES, false)
         .await
-        .map_err(|error| tracing::debug!("Bild {url} nicht abrufbar: {error}"))
+        .map_err(|error| tracing::debug!("Cannot fetch image {url}: {error}"))
         .ok()?;
     run_limited(move || process(&response.body))
         .await
-        .map_err(|error| tracing::debug!("Bild {url} nicht verwendbar: {error}"))
+        .map_err(|error| tracing::debug!("Cannot use image {url}: {error}"))
         .ok()
 }
 
-/// Führt rechenintensive Arbeit in einem eigenen Thread aus, begrenzt in
-/// Anzahl und Dauer. Läuft die Arbeit zu lange, wird nicht mehr darauf
-/// gewartet; der Abruf geht ohne Ergebnis weiter. Der Platz in `CPU` bleibt
-/// belegt, bis der Thread wirklich fertig ist (er lässt sich nicht abbrechen),
-/// damit nie mehr als zwei solche Aufgaben gleichzeitig rechnen.
+/// Runs CPU-intensive work in its own thread, limited in number and
+/// duration. If the work takes too long, it is no longer awaited; the fetch
+/// continues without a result. The slot in `CPU` stays taken until the
+/// thread has really finished (it cannot be cancelled), so that never more
+/// than two such tasks compute at the same time.
 async fn run_limited<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -308,7 +308,7 @@ where
     });
     match timeout(CPU_DEADLINE, task).await {
         Ok(Ok(result)) => result,
-        Ok(Err(error)) => Err(format!("Verarbeitung abgebrochen: {error}")),
-        Err(_) => Err("Verarbeitung dauerte zu lange".into()),
+        Ok(Err(error)) => Err(format!("Processing aborted: {error}")),
+        Err(_) => Err("Processing took too long".into()),
     }
 }

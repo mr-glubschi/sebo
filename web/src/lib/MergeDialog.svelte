@@ -10,23 +10,29 @@
     ids: number[];
     onclose: () => void;
     onchanged: () => void;
-    /** Nach dem Zusammenführen, z. B. um zum Ziel zu wechseln. */
+    /** After merging, e.g. to switch to the target. */
     onmerged: (target: number, sources: number[]) => void;
   }
 
   let { tree, ids, onclose, onchanged, onmerged }: Props = $props();
 
-  // Nach Tiefe, dann Pfad: Der oberste Ordner ist die naheliegende Wahl.
+  // By depth, then path: the topmost folder is the obvious choice.
   const options = $derived(
     ids
       .filter((id) => tree.byId.has(id))
       .map((id) => {
         const path = folderPath(tree, id);
-        // Liegt der Ordner in einem anderen ausgewählten, kann er nicht Ziel sein.
+        // If the folder is inside another selected one, it cannot be the target.
         const inside = ids.some((other) => other !== id && subtree(tree, other).has(id));
         return { id, path, name: path.map((f) => f.name).join(" / "), inside };
       })
-      .sort((a, b) => a.path.length - b.path.length || a.name.localeCompare(b.name, "de")),
+      .sort((a, b) => a.path.length - b.path.length || a.name.localeCompare(b.name, "en")),
+  );
+
+  // Merging only works within one space (own folders or one group).
+  const mixed = $derived(
+    new Set(ids.filter((id) => tree.byId.has(id)).map((id) => tree.byId.get(id)?.group_id ?? null))
+      .size > 1,
   );
 
   let target = $state<number | null>(null);
@@ -41,7 +47,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || target === null) return;
+    if (busy || target === null || mixed) return;
     const into = target;
     const sources = options.map((o) => o.id).filter((id) => id !== into);
     const name = tree.byId.get(into)?.name ?? "";
@@ -49,7 +55,7 @@
     error = "";
     try {
       await api.mergeFolders(into, sources);
-      toasts.show(`${sources.length + 1} Ordner zusammengeführt in „${name}“`);
+      toasts.show(`${sources.length + 1} folders merged into “${name}”`);
       onmerged(into, sources);
       onchanged();
       onclose();
@@ -62,14 +68,14 @@
   }
 </script>
 
-<Modal title="{ids.length} Ordner zusammenführen" {onclose}>
+<Modal title="Merge {ids.length} folders" {onclose}>
   <form onsubmit={submit}>
     <p>
-      Bookmarks und Unterordner landen im gewählten Ordner, gleichnamige Unterordner werden
-      ebenfalls zusammengeführt. Die anderen Ordner werden danach gelöscht.
+      Bookmarks and subfolders end up in the chosen folder, subfolders with the same name are
+      merged as well. The other folders are deleted afterwards.
     </p>
     <fieldset>
-      <legend>Zusammenführen in</legend>
+      <legend>Merge into</legend>
       {#each options as option (option.id)}
         <label class="choice" class:disabled={option.inside}>
           <input type="radio" bind:group={target} value={option.id} disabled={option.inside} />
@@ -78,12 +84,18 @@
         </label>
       {/each}
     </fieldset>
+    {#if mixed}
+      <p class="error" role="alert">
+        Folders from different spaces (own folders and groups) cannot be merged. Move them into
+        the same space first.
+      </p>
+    {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="actions">
-      <button type="submit" disabled={busy || target === null}>Zusammenführen</button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="submit" disabled={busy || target === null || mixed}>Merge</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </form>
 </Modal>

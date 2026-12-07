@@ -8,9 +8,9 @@
   type View =
     | { name: "loading" }
     | { name: "offline" }
-    | { name: "login"; setupRequired: boolean }
+    | { name: "login"; registration: boolean }
     | { name: "recovery"; codes: string[] }
-    | { name: "home" };
+    | { name: "home"; username: string };
 
   let view = $state<View>({ name: "loading" });
 
@@ -18,15 +18,16 @@
     try {
       const status = await api.status();
       view = status.authenticated
-        ? { name: "home" }
-        : { name: "login", setupRequired: status.setup_required };
+        ? { name: "home", username: status.username ?? "" }
+        : { name: "login", registration: status.registration };
     } catch {
       view = { name: "offline" };
     }
   }
 
   function loggedIn(codes: string[] | undefined) {
-    view = codes ? { name: "recovery", codes } : { name: "home" };
+    if (codes) view = { name: "recovery", codes };
+    else refresh();
   }
 
   async function logout() {
@@ -34,7 +35,7 @@
     await refresh();
   }
 
-  // Sitzung abgelaufen: zurück zur Anmeldung.
+  // Session expired: back to sign-in.
   onUnauthorized(() => {
     if (view.name === "home") refresh();
   });
@@ -47,15 +48,15 @@
     <p class="center">Lade …</p>
   {:else if view.name === "offline"}
     <div class="center">
-      <p>Server nicht erreichbar.</p>
-      <button type="button" onclick={refresh}>Erneut versuchen</button>
+      <p>Server not reachable.</p>
+      <button type="button" onclick={refresh}>Try again</button>
     </div>
   {:else if view.name === "login"}
-    <Login setupRequired={view.setupRequired} onSuccess={loggedIn} />
+    <Login registration={view.registration} onSuccess={loggedIn} />
   {:else if view.name === "recovery"}
-    <RecoveryCodes codes={view.codes} onDone={() => (view = { name: "home" })} />
+    <RecoveryCodes codes={view.codes} onDone={refresh} />
   {:else}
-    <Home onlogout={logout} />
+    <Home username={view.username} onlogout={logout} onaccountchanged={refresh} />
   {/if}
 
   {#if view.name !== "home"}

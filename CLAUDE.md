@@ -2,101 +2,126 @@
 
 Repo: https://github.com/mr-glubschi/sebo · Image: `ghcr.io/mr-glubschi/sebo`
 
-Selbst gehostete Bookmark-Verwaltung im Stil von Raindrop, bewusst auf das Minimum reduziert. Läuft als einzelner Docker-Container auf Unraid. Sprache: Deutsch.
+Self-hosted bookmark manager in the style of Raindrop, deliberately reduced to the minimum. Runs as a single Docker container on Unraid, with multiple users and shared groups (since 2.0).
 
-## Grundsätze
+## Language
 
-- **Minimal bleiben.** Neue Funktionen nur nach Rücksprache. Kein Tagging (Favorit ist ein einzelnes Merkmal, keine Vorstufe dazu), keine Volltextsuche, keine Notizen, keine Sync-Erweiterungen, keine manuelle Sortierung von Bookmarks (Ordner lassen sich per Ziehen sortieren), kein Offline-Modus.
-- **Ein Benutzer pro Container.** Mehrere Benutzer = mehrere Container. Kein Benutzerverwaltungs-Code.
-- **Keine Seiteninhalte speichern.** Gespeichert werden nur Titel, URL, OG-Bild und Favicon. Kein Text, kein HTML, keine Archivierung.
-- **Bilder:** OG-Bild zuerst, Favicon als Ausweichlösung und für Liste/Kompakt-Ansicht. Keine Screenshots per Headless-Browser. Gespeichert als JPEG (OG) und PNG (Favicon), immer neu kodiert.
-- **Import/Export nur im Netscape-HTML-Format.** Keine anbieterspezifischen Formate.
-- **Muss am Handy funktionieren.** Jede Oberflächenänderung auch auf schmalen Bildschirmen und per Touch prüfen.
-- **Wenige Abhängigkeiten.** Bei Crates nur die nötigen Features aktivieren. Kleine Dinge (Sessions, Routing, Drag & Drop) lieber selbst schreiben als eine Bibliothek dazunehmen.
+- Everything in the repo and on the console is English: code, comments, test names, log and CLI output, API errors, GUI texts, README, Unraid template, commit messages, release notes.
+- The GUI is English only (no translations).
 
-## Sicherheit
+## Principles
 
-- Login = Passwort (`PASSWORD` oder argon2-`PASSWORD_HASH`) + TOTP. Passwort unter 12 Zeichen → Container startet nicht.
-- Passwortwechsel meldet beim Start alle Sitzungen ab (`password::sync_sessions`). Fingerabdruck in `settings`: bei `PASSWORD` ein argon2-Hash (nie schneller Hash des Klartexts), bei `PASSWORD_HASH` SHA-256 des Hashes. Erster Start ohne Fingerabdruck meldet niemanden ab.
-- Der TOTP-QR-Code wird nur ins Log geschrieben, solange die Einrichtung nicht bestätigt ist. Nach der Bestätigung nie wieder.
-- Zurücksetzen nur über `docker exec <container> reset-2fa`, nicht über die Weboberfläche.
-- Geheimnisse und Codes niemals im Klartext loggen (Ausnahme: QR-Code bei der Ersteinrichtung).
-- Vergleiche in konstanter Zeit (`subtle`). In der DB nur Hashes von Session-Tokens und Wiederherstellungscodes.
-- Fehlversuche: globale, ansteigende Wartezeit. Nicht entfernen, nicht auf IP-basiert umstellen. Fehlversuche mit richtigem Passwort und falschem Code zählen zusätzlich 24 h lang und werden durch einen erfolgreichen Login nicht zurückgesetzt (Schutz gegen langsames Durchprobieren der TOTP-Codes).
-- Login: Bei falschem Passwort läuft eine Scheinprüfung des Codes (gleiche Antwortzeit). Codeprüfung und Anlegen der Sitzung in einer Transaktion.
-- Bei HTTPS nur das `__Host-`-Cookie akzeptieren. Optionale `ALLOWED_HOSTS` gegen DNS-Rebinding.
-- Session-Cookie `SameSite=Lax` + `Origin`-Prüfung bei ändernden Anfragen (nicht `Strict`, sonst bricht das Öffnen per Link und Share Target).
-- **SSRF:** Jeder Abruf fremder URLs geht durch die zentrale Abruf-Funktion mit IP-Prüfung nach DNS-Auflösung, festgelegter IP und einzeln geprüften Weiterleitungen. Interne Adressen nur mit `ALLOW_PRIVATE_URLS=true`. Bookmarks auf interne Adressen dürfen trotzdem immer gespeichert werden.
-- Alle fremden Eingaben begrenzen (HTML 1 MB, Bild 5 MB + Pixel-Limit, SVG ohne externe Ressourcen, Import 20 MB / 50 000 Bookmarks / 10 000 Ordner).
-- Fremdes HTML (Seiten, Importdateien) vor dem Parsen mit `meta::nesting_within` prüfen: html5ever braucht bei tiefer Verschachtelung quadratische Zeit, rekursiver Code würde den Stack sprengen. Von Seiten nur den Kopf (bis `<body`) parsen.
-- Rechenintensive Arbeit nur über `worker::run_limited` (Platz bleibt belegt, bis der Thread fertig ist).
-- `/share` darf nichts automatisch auslösen (keine Vorschau, kein Speichern): Fremde Seiten können dorthin navigieren.
-- Datenordner 700, Dateien 600 (`umask 077` im Container): Die Datenbank enthält das 2FA-Geheimnis.
-- Migrationen sind nach dem ersten Release unveränderlich, Änderungen immer als neue Migration.
-- Strikte CSP, kein Inline-Skript, kein `{@html}` im Frontend. Bilder nur vom eigenen Server ausliefern, nie SVG.
-- Titel und URLs stammen von fremden Seiten: im Frontend nur als Text ausgeben, nie als HTML. Links nur mit der vom Server geprüften URL und `rel="noopener noreferrer"`.
-- Bilder werden erst unter temporärem Namen geschrieben und nur übernommen, wenn das Ergebnis gespeichert wurde (Bookmark nicht inzwischen gelöscht/geändert). Abrufe haben eine Gesamtfrist (30 s), Bildverarbeitung läuft begrenzt (2 gleichzeitig, 10 s). Nach 3 abgebrochenen Versuchen: `failed`.
+- **Stay minimal.** New features only after discussion. No tagging (favorite is a single flag, not a step towards it), no full-text search, no notes, no sync extensions, no manual sorting of bookmarks (folders can be sorted by dragging), no offline mode.
+- **Multiple users, no admin interface.** Users are managed only through the CLI in the container (`add-user`, `delete-user`, `list-users`, `reset-2fa <name>`, `reset-password <name>`). Every user manages their own account (name, password, new TOTP, delete). No roles, no admins in the web interface.
+- **No encryption of the data.** The operator can read all links (like linkding, Linkwarden, Raindrop); the README says so. Don't add E2E encryption, it would prevent the server from fetching images.
+- **Groups without owners.** All members have equal rights (create, change, delete, rename, invite). A group lives until the last member leaves; then everything is deleted. No roles, no trash.
+- **Don't store page content.** Only title, URL, OG image and favicon are stored. No text, no HTML, no archiving.
+- **Images:** OG image first, favicon as fallback and for the list/compact view. No screenshots via headless browser. Stored as JPEG (OG) and PNG (favicon), always re-encoded.
+- **Import/export only in the Netscape HTML format.** No vendor-specific formats.
+- **Must work on phones.** Check every UI change on narrow screens and with touch as well.
+- **Few dependencies.** Enable only the needed crate features. Write small things (sessions, routing, drag and drop) yourself rather than adding a library.
 
-## Technik
+## Security
 
-- Backend: Rust, Axum, SQLite über `tokio-rusqlite` (eine Verbindung, WAL), `rusqlite_migration`, `reqwest` + `rustls`, `scraper`, `image`, `resvg`, `totp-rs`, `tracing`
-- Frontend: Svelte 5 + Vite + TypeScript als SPA (ohne SvelteKit), uFuzzy, einfaches CSS. PWA ohne Plugin: `web/public/manifest.webmanifest` und eigener `web/public/sw.js`, der nur `/assets/*` cacht (nie API oder Bilder). Bei Änderungen am Service Worker den Cache-Namen hochzählen.
-- Drag & Drop selbst geschrieben (`web/src/lib/drag.svelte.ts`): Pointer Events, Touch nach langem Drücken, Ablageziele per `data-drop` (Ordner-ID, `none` = Unsortiert, `root` = oberste Ebene, `fav` = Favoriten). Ordnerzeilen haben zusätzlich `data-reorder`: Beim Ziehen eines Ordners bedeutet der obere/untere Rand (30 %) „davor“/„danach“, die Mitte „hinein“; aufgeklappte Ordner nur „davor“. Natives Ziehen innerhalb der Seite ist unterbunden.
-- Kontextmenü (`menu.svelte.ts`, `ContextMenu.svelte`): Rechtsklick oder ⋯-Knopf, am Handy als Blatt von unten. Langes Drücken bleibt Ziehen. Mehrfachauswahl (`selection.svelte.ts`) entweder Bookmarks oder Ordner, Start über „Auswählen“ im Menü oder (nur Maus) über den Kreis, der beim Überfahren eines Bookmarks oben links erscheint (Strg-Klick bleibt „neuer Tab“).
-- Sammelaktionen über `POST /api/bookmarks/bulk`, `/api/folders/bulk-delete`, `/api/folders/merge`, jeweils eine Transaktion. Zusammenführen vereint gleichnamige Unterordner wie der Import.
-- Ordner-Symbole: feste Auswahl aus Lucide (`web/src/lib/folderIcons.ts`, `lucide` nur als Dev-Abhängigkeit, einzeln importiert). In der DB steht nur der Name (`[a-z0-9-]`), Darstellung per `<svelte:element>` ohne `{@html}`. Unbekannte Namen zeigen den Standard-Ordner.
-- Farben: ausschliesslich Catppuccin, Latte für hell, Mocha für dunkel (https://catppuccin.com/palette/, Rollen nach dem Styleguide). In `app.css` stehen die Palettenwerte einmal als `--ctp-*: light-dark(Latte, Mocha)`, alles andere verweist darauf; keine `prefers-color-scheme`-Abfragen, sonst greift die erzwungene Darstellung nicht. Transparenz nur als `color-mix(..., transparent)` einer Palettenfarbe. Akzent = Mauve, Schatten/Abdunkelung = Mocha Crust, Fläche hinter Favicons = Latte Base. Platzhalter ohne Bild bekommen je Hostname eine Akzentfarbe der Palette (`Thumb.svelte`). Die PNG-Icons sind aus `web/public/icon.svg` gerendert.
-- Darstellung (`theme.svelte.ts`): Knopf neben Import/Export wechselt System → Hell → Dunkel, gespeichert als `sebo.theme`, Standard System. Erzwungen über `data-theme` auf `<html>` (setzt `color-scheme`), angewendet in `main.ts` vor dem Einhängen der App, passt auch `theme-color` an.
-- Ordner-Farben: feste Palette (`folderColors.ts`, Werte als `--folder-*` in `app.css`, je eine Catppuccin-Farbe), in der DB nur der Schlüssel, ohne Farbe = Akzentfarbe. In Mocha haben alle mindestens 3:1 Kontrast gegen die Seitenleiste (auch ausgewählt und Ablage-Markierung); in Latte erreichen die hellen Töne das auf keinem Latte-Hintergrund. Die Palette hat Vorrang vor der Kontrastregel (keine abgedunkelten Farben ausserhalb von Latte). Auswahl- und Ablage-Markierung in Latte deshalb dezent halten.
-- Ordner höchstens 32 Ebenen tief (`library::MAX_FOLDER_LEVELS` = Import-Grenze), geprüft beim Anlegen, Verschieben, Sortieren und Zusammenführen. Begrenzt die Rekursion beim Zusammenführen und hält den Export vollständig.
-- Ordner-Reihenfolge: `folders.position` je Ebene, bei Gleichstand nach Namen (bestehende Ordner haben alle 0). Neue, importierte und per Bearbeiten verschobene Ordner kommen ans Ende. Sortieren über `POST /api/folders/order` mit der ganzen Ebene.
-- Routen: `/` = Favoriten (Startseite), `/alle`, `/unsortiert`, `/f/<id>`.
-- Gruppierte Ansicht (Umschalter in der Werkzeugleiste, Standard aus, gespeichert als `sebo.grouped`): Abschnitte je Ordner in Baumreihenfolge, Unsortiert zuletzt (`library::groupByFolder`). In einem Ordner zeigt sie auch alle Unterordner. Die gruppierte Reihenfolge ist `visible`, damit Bereichsauswahl und „Alle“ passen. Schrittweises Rendern zählt über alle Abschnitte.
-- Lange Listen werden schrittweise gerendert (`BookmarkView`, 150 pro Schritt). Nicht wieder alles auf einmal rendern, das kostet bei 5000 Bookmarks ein Vielfaches an Speicher.
-- API-Typen werden mit `ts-rs` aus Rust erzeugt (`cargo test` schreibt sie nach `web/src/lib/bindings/`), nicht von Hand pflegen. Die CI prüft, dass sie aktuell sind. ts-rs ist nur Dev-Abhängigkeit (`cfg_attr(test, ...)`).
-- Frontend wird mit `rust-embed` in das Programm eingebettet
-- Bildabruf läuft im Hintergrund über `meta_status` in der DB (max. 4 parallel), übersteht Neustarts. Status `skipped` = interne Adresse, nicht abgerufen.
-- Fremde URLs nur über `net::Fetcher` abrufen (SSRF-Schutz), nie direkt mit reqwest. TLS: rustls mit `ring` und `webpki-roots`.
-- Test mit echtem Internet: `cargo test -- --ignored`
-- Alle persistenten Daten liegen unter `/data` (ein Volume): `app.db`, `images/`, `backups/` (täglich `sebo-JJJJMMTT.db`, 7 Stände, `backup.rs`)
-- Import/Export: `netscape.rs` (Parser und Export), `library::import` (eine Transaktion, gleichnamige Ordner zusammenführen, doppelte URLs überspringen)
-- gzip nur für die Bibliotheks-API und statische Dateien, nicht für `/api/auth/*` (keine Geheimnisse neben reflektierten Daten komprimieren)
-- Container: Alpine, Entrypoint setzt Rechte für `PUID`/`PGID` (Standard 99/100) und wechselt per `su-exec`. Muss mit `--read-only --cap-drop=ALL --cap-add=CHOWN,SETUID,SETGID --security-opt=no-new-privileges` laufen (so im Unraid-Template `unraid/sebo.xml`). Die CI prüft das mit `.github/scripts/smoke-test.sh`.
-- Basis-Images im Dockerfile per Digest, Dependabot aktualisiert sie.
-- Nur amd64, Image-Tags nach Semver über GitHub-Releases. Das Unraid-Template nutzt `latest` und aktualisiert automatisch, auch auf neue Hauptversionen. Inkompatible Änderungen (Datenformat, Umgebungsvariablen, Volume) trotzdem nur mit neuer Hauptversion und in den Release-Notizen beschreiben.
-- Kein Subpath-Betrieb
+- Sign-in = username + password (argon2 in `users`, at least 12 characters) + TOTP. 2FA is mandatory and cannot be turned off.
+- Usernames only `[a-z0-9._-]`, 3–32 characters, enforced by a `CHECK` in the DB (`users::validate_username`). Input is lowercased (sign-in, invite, CLI, frontend while typing) so there is no confusion.
+- Unknown user: dummy password check (`password::dummy_verify`) and dummy code check, same error message “Wrong username, password or code”. No response may reveal whether a name exists (not even invitations, see below).
+- Changing the password and setting up TOTP again in the account sign out the user's other sessions, `reset-password`/`reset-2fa` sign out all of them. Every account action requires password + code (`account_api::confirm`, same delays as sign-in).
+- QR codes only appear in the console of the CLI command or in the browser during registration/setup (as a grid `QrMatrix`, drawn as SVG in the frontend), never in the log.
+- Registration (`REGISTRATION=true`, off by default): the account is only created after the code is confirmed. Pending registrations only in memory (`pending.rs`: 15 min, at most 50 open, 20 starts per 10 min, 5 wrong codes).
+- Access to other users' folders, bookmarks, groups and images answers like “does not exist” (404), never 403. Access checks are central in `library.rs` (`resolve`, `can_access`, `ACCESSIBLE`).
+- Invitations are silent: same response for unknown names, members, duplicate invitations and full inboxes (`groups::MAX_PENDING_INVITES`). Declining is invisible to others.
+- Never log secrets and codes in plain text.
+- Comparisons in constant time (`subtle`). The DB only holds hashes of session tokens and recovery codes.
+- Failed attempts (`security::LoginGuard`): increasing delay per username (3 free, at most 5 min) plus a global one (15-min window, 20 free, at most 60 s, not reset by success). Don't remove it, don't switch to IP-based. Failed attempts with the correct password and a wrong code additionally count for 24 h and are not reset by a successful sign-in (protection against slowly trying TOTP codes).
+- Sign-in: with a wrong password a dummy code check runs (same response time). Code check and session creation in one transaction.
+- With HTTPS only accept the `__Host-` cookie. Optional `ALLOWED_HOSTS` against DNS rebinding.
+- Session cookie `SameSite=Lax` + `Origin` check on changing requests (not `Strict`, otherwise opening via link and the share target break).
+- **SSRF:** every fetch of foreign URLs goes through the central fetch function with an IP check after DNS resolution, a pinned IP and individually checked redirects. Internal addresses only with `ALLOW_PRIVATE_URLS=true`. Bookmarks to internal addresses may still always be saved.
+- Limit all foreign input (HTML 1 MB, image 5 MB + pixel limit, SVG without external resources, import 20 MB / 50,000 bookmarks / 10,000 folders).
+- Check foreign HTML (pages, import files) with `meta::nesting_within` before parsing: html5ever needs quadratic time for deep nesting, recursive code would blow the stack. From pages only parse the head (up to `<body`).
+- CPU-heavy work only via `worker::run_limited` (the slot stays taken until the thread is done).
+- `/share` must not trigger anything automatically (no preview, no saving): foreign pages can navigate there.
+- Data folder 700, files 600 (`umask 077` in the container): the database contains the 2FA secrets.
+- Migrations are immutable after the first release, changes always as a new migration.
+- Strict CSP, no inline script, no `{@html}` in the frontend. Serve images only from our own server, never SVG.
+- Titles and URLs come from foreign pages: in the frontend only output them as text, never as HTML. Links only with the URL checked by the server and `rel="noopener noreferrer"`.
+- Images are first written under a temporary name and only taken over if the result was saved (bookmark not deleted/changed meanwhile). Fetches have an overall deadline (30 s), image processing is limited (2 at a time, 10 s). After 3 aborted attempts: `failed`.
 
-## Bewusste Entscheidungen
+## Technology
 
-- Nicht umgesetzt: `PASSWORD_FILE`, iOS-Kurzbefehle mit API-Token, arm64-Image, manuelle Sortierung von Bookmarks, Offline-Modus, Subpath-Betrieb. Lange Listen werden schrittweise gerendert statt virtuell gescrollt.
-- Die Passwort-Variable bleibt im Prozess (Entfernen bringt nichts, `docker inspect` zeigt sie ohnehin). Wer Klartext vermeiden will, nutzt `PASSWORD_HASH`.
-- `reset-2fa` zeigt den QR-Code in der Konsole des Befehls, nicht im Log.
-- Sitzungen laufen nach 30 Tagen ohne Nutzung ab. Alle abmelden: Passwort ändern oder `reset-2fa`.
-- Wiederherstellungscodes: Crockford-Base32, 12 Zeichen, O/0 und I/L/1 werden bei der Eingabe korrigiert.
-- rustls mit `ring` + `webpki-roots` (aws-lc-rs bräuchte CMake/NASM im Build).
-- Status `skipped` = interne Adresse, gespeichert, aber nicht abgerufen. `title_auto` = Titel darf vom Abruf ersetzt werden; leerer Titel setzt sofort den Hostnamen.
-- Import führt gleichnamige Ordner an gleicher Stelle zusammen und überspringt doppelte URLs, damit ein zweiter Import nichts verdoppelt. Nicht-UTF-8-Dateien werden als Windows-1252 gelesen.
-- Favoriten, Ordner-Symbole und -Farben gehen beim Netscape-Export verloren (das Format hat keine Felder dafür). Die Ordner-Reihenfolge bleibt erhalten, auch beim Import.
-- Ein reiner Favoriten-Wechsel oder Sammel-Verschieben ändert `updated_at` nicht, sonst laden alle Vorschaubilder neu (`?v=updated_at`).
+- Backend: Rust, Axum, SQLite via `tokio-rusqlite` (one connection, WAL), `rusqlite_migration`, `reqwest` + `rustls`, `scraper`, `image`, `resvg`, `totp-rs`, `tracing`
+- Frontend: Svelte 5 + Vite + TypeScript as an SPA (without SvelteKit), uFuzzy, plain CSS. PWA without a plugin: `web/public/manifest.webmanifest` and our own `web/public/sw.js`, which only caches `/assets/*` (never API or images). Bump the cache name when changing the service worker.
+- Drag and drop written by hand (`web/src/lib/drag.svelte.ts`): pointer events, touch after a long press, drop targets via `data-drop` (folder ID, `none` = unsorted, `root` = top level, `fav` = favorites). Folder rows also have `data-reorder`: when dragging a folder, the top/bottom edge (30 %) means “before”/“after”, the middle “into”; expanded folders only “before”. Native dragging within the page is prevented.
+- Context menu (`menu.svelte.ts`, `ContextMenu.svelte`): right-click or ⋯ button, on phones as a bottom sheet. A long press stays dragging. Multi-selection (`selection.svelte.ts`) either bookmarks or folders, started via “Select” in the menu or (mouse only) via the circle that appears at the top left when hovering over a bookmark (Ctrl-click stays “new tab”).
+- Bulk actions via `POST /api/bookmarks/bulk`, `/api/folders/bulk-delete`, `/api/folders/merge`, each in one transaction. Merging combines subfolders with the same name like the import does.
+- Folder icons: fixed selection from Lucide (`web/src/lib/folderIcons.ts`, `lucide` only as a dev dependency, imported individually). The DB only stores the name (`[a-z0-9-]`), rendered via `<svelte:element>` without `{@html}`. Unknown names show the default folder.
+- Colors: exclusively Catppuccin, Latte for light, Mocha for dark (https://catppuccin.com/palette/, roles per the style guide). `app.css` holds the palette values once as `--ctp-*: light-dark(Latte, Mocha)`, everything else refers to them; no `prefers-color-scheme` queries, otherwise the forced appearance doesn't apply. Transparency only as `color-mix(..., transparent)` of a palette color. Accent = Mauve, shadow/dimming = Mocha Crust, background behind favicons = Latte Base. Placeholders without an image get an accent color of the palette per hostname (`Thumb.svelte`). The PNG icons are rendered from `web/public/icon.svg`.
+- Appearance (`theme.svelte.ts`): the button next to import/export switches system → light → dark, stored as `sebo.theme`, default system. Forced via `data-theme` on `<html>` (sets `color-scheme`), applied in `main.ts` before mounting the app, also adjusts `theme-color`.
+- Folder colors: fixed palette (`folderColors.ts`, values as `--folder-*` in `app.css`, one Catppuccin color each), the DB only stores the key, no color = accent color. In Mocha all have at least 3:1 contrast against the sidebar (also when selected and as drop marker); in Latte the light shades don't reach that on any Latte background. The palette takes precedence over the contrast rule (no darkened colors outside Latte). So keep selection and drop markers subtle in Latte.
+- Folders at most 32 levels deep (`library::MAX_FOLDER_LEVELS` = import limit), checked when creating, moving, sorting and merging. Limits the recursion when merging and keeps the export complete.
+- Folder order: `folders.position` per level, ties broken by name (existing folders all have 0). New, imported and folders moved via edit go to the end. Sorting via `POST /api/folders/order` with the whole level.
+- Routes: `/` = favorites (start page), `/all`, `/unsorted` (own), `/g/<id>` (a group's unsorted), `/f/<id>`.
+- Ownership: folders and bookmarks belong to exactly one user (`user_id`) or one group (`group_id`), enforced by a `CHECK` in the DB. In the backend `Space` and `Place { folder_id, group_id }` (`group_id` only without a folder), in the frontend `Place` from `api.ts` with the helpers in `library.ts` (`placeKey`, `samePlace`, `placeName` …). When a folder changes space, the whole subtree moves along; afterwards `prune_favorites`.
+- Favorites per user (table `favorites`), no longer a column.
+- Frontend tree: the top level of your own folders under `null`, that of a group under `rootKey(group)` (= `-group`). Drop target `data-drop="g:<id>"` = unsorted or top level of the group. Export: each group as a top-level folder, import only into your own space. Merging only within one space.
+- Grouped view (toggle in the toolbar, off by default, stored as `sebo.grouped`): sections per folder in tree order, first your own folders and your own unsorted, then per group its folders and its unsorted (`library::groupByFolder`). Inside a folder it also shows all subfolders. The grouped order is `visible`, so range selection and “All” match. Incremental rendering counts across all sections.
+- Long lists are rendered incrementally (`BookmarkView`, 150 per step). Don't render everything at once again, at 5000 bookmarks that costs many times the memory.
+- API types are generated from Rust with `ts-rs` (`cargo test` writes them to `web/src/lib/bindings/`), don't maintain them by hand. CI checks that they are up to date. ts-rs is only a dev dependency (`cfg_attr(test, ...)`).
+- The frontend is embedded into the binary with `rust-embed`
+- Image fetching runs in the background via `meta_status` in the DB (max. 4 in parallel), survives restarts. Status `skipped` = internal address, not fetched.
+- Fetch foreign URLs only via `net::Fetcher` (SSRF protection), never directly with reqwest. TLS: rustls with `ring` and `webpki-roots`.
+- Tests with the real internet: `cargo test -- --ignored`
+- Frontend logic (`library.ts`, `dropTarget.ts`, `qr.ts`): `npm test` in `web/` (Node runs TypeScript directly, no test dependency). So keep pure logic in `.ts` files without runes.
+- End-to-end in the browser (registration, groups, invitations, account, phone view): `npm run e2e` in `web/` after `npm run build`, needs Playwright globally.
+- All persistent data lives under `/data` (one volume): `app.db`, `images/`, `backups/` (daily `sebo-YYYYMMDD.db`, 7 copies, `backup.rs`; before a migration `sebo-before-migration-v<N>-<time>.db`)
+- Import/export: `netscape.rs` (parser and export), `library::import` (one transaction, merge folders with the same name, skip duplicate URLs)
+- gzip only for the library API and static files, not for `/api/auth/*` (don't compress secrets next to reflected data)
+- Container: Alpine, the entrypoint sets permissions for `PUID`/`PGID` (default 99/100) and switches via `su-exec`. The CLI commands are symlinks to `docker/sebo-as-user` (also runs as PUID:PGID). Must run with `--read-only --cap-drop=ALL --cap-add=CHOWN,SETUID,SETGID --security-opt=no-new-privileges` (as in the Unraid template `unraid/sebo.xml`). CI checks this with `.github/scripts/smoke-test.sh`.
+- Base images in the Dockerfile pinned by digest, Dependabot updates them.
+- amd64 only, image tags follow semver via GitHub releases. The Unraid template uses `latest` and updates automatically, also to new major versions. Still, incompatible changes (data format, environment variables, volume) only with a new major version and described in the release notes.
+- No subpath deployment
 
-## Leistung
+## Deliberate decisions
 
-- Richtwerte (Release-Build, 10 000 Bookmarks): 17–21 MB RAM, Import 0,1 s, `GET /api/library` 36 ms und 133 KB gzip, Frontend ~33 MB JS-Speicher bei 5000 Bookmarks. Bei Änderungen nicht deutlich verschlechtern.
-- `GET /api/library` hat einen ETag; das Frontend schickt ihn beim Nachfragen (`If-None-Match`) und bekommt bei unveränderten Daten 304. Die Antwort bleibt `no-store`.
-- Tokio mit 2–4 Arbeits-Threads, unabhängig von der Kernzahl des Servers.
-- Vorschaubilder werden vor dem Verkleinern auf das Kartenformat 1,91:1 zugeschnitten (spart RAM beim Skalieren und Speicherplatz). Ändert sich das Kartenformat im Frontend, `CARD_RATIO` in `images.rs` anpassen.
-- Der Hintergrund-Abruf füllt freie Plätze sofort nach (kein Warten auf ganze Stapel).
+- Not implemented: encryption of the data, admin interface, roles in groups, live sync between group members, iOS shortcuts with API token, arm64 image, manual sorting of bookmarks, offline mode, subpath deployment. Long lists are rendered incrementally instead of virtual scrolling.
+- 2.0 is a fresh start without legacy: no code and no checks for data from 1.x, the migrations start at `001_schema.sql` (immutable since the 2.0 release). Only the release notes describe the move. In general: a database with a higher version than known is not touched.
+- On startup `library::remove_orphan_images` deletes image files without a bookmark and leftover `*.new` (before fetching starts).
+- `add-user`, `reset-2fa` and `reset-password` show the QR code or read the password in the console of the command (twice, hidden, in a terminal, otherwise one line from stdin), never in the log. `delete-user` asks for confirmation with `yes`.
+- Sessions expire after 30 days without use. Sign out everywhere: change password, set up TOTP again, `reset-password` or `reset-2fa`.
+- Recovery codes: Crockford Base32, 12 characters, O/0 and I/L/1 are corrected on input.
+- rustls with `ring` + `webpki-roots` (aws-lc-rs would need CMake/NASM in the build).
+- Status `skipped` = internal address, saved but not fetched. `title_auto` = the title may be replaced by the fetch; an empty title sets the hostname right away.
+- The import merges folders with the same name at the same place and skips duplicate URLs, so a second import doesn't duplicate anything. Non-UTF-8 files are read as Windows-1252.
+- Favorites, folder icons and colors are lost on Netscape export (the format has no fields for them). The folder order is kept, also on import.
+- A pure favorite toggle or bulk move doesn't change `updated_at`, otherwise all preview images reload (`?v=updated_at`).
 
-## Dokumentation
+## Performance
 
-- `README.md`: Funktionsbeschreibung und Installation auf Unraid, für das GitHub-Repo. Bei neuen Funktionen oder Umgebungsvariablen aktualisieren.
-- Lizenz: AGPL-3.0-only. Die Oberfläche muss einen sichtbaren Link zum Quellcode (GitHub-Repo) enthalten (AGPL §13).
+- Reference values (release build, 10,000 bookmarks): 17–21 MB RAM, import 0.1 s, `GET /api/library` 36 ms and 133 KB gzip, frontend ~33 MB JS memory at 5000 bookmarks. Don't make these noticeably worse.
+- `GET /api/library` has an ETag; the frontend sends it when polling (`If-None-Match`) and gets 304 for unchanged data. The response stays `no-store`.
+- Tokio with 2–4 worker threads, regardless of the server's core count.
+- Preview images are cropped to the card ratio 1.91:1 before scaling (saves RAM while scaling and disk space). If the card ratio changes in the frontend, adjust `CARD_RATIO` in `images.rs`.
+- The background fetch fills free slots right away (no waiting for whole batches).
 
-## Entwicklung
+## Documentation
 
-- Aufbau: Rust-Backend im Projektwurzelverzeichnis (`src/`), Svelte-Frontend in `web/`, Docker-Dateien in `docker/`.
-- Backend starten: `cargo run` (Daten landen dank `.cargo/config.toml` in `./data`).
-- Frontend mit Hot Reload: `cd web && npm run dev`, leitet `/api` an `127.0.0.1:8080` weiter.
-- Vor jedem Commit: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo deny check`, in `web/`: `npm run check`.
-- TypeScript bleibt auf Version 6, bis `svelte-check` TypeScript 7 ohne Umwege unterstützt.
-- Updates kommen über Dependabot. Release: Tag `vX.Y.Z` pushen, GitHub Actions baut und veröffentlicht das Image.
+- `README.md`: feature description and installation on Unraid, for the GitHub repo. Update it for new features or environment variables.
+- License: AGPL-3.0-only. The interface must contain a visible link to the source code (GitHub repo) (AGPL §13).
+
+## Development
+
+- Layout: Rust backend in the project root (`src/`), Svelte frontend in `web/`, Docker files in `docker/`.
+- Start the backend: `cargo run` (thanks to `.cargo/config.toml` data goes to `./data`).
+- Frontend with hot reload: `cd web && npm run dev`, proxies `/api` to `127.0.0.1:8080`.
+- Before every commit: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo deny check`, in `web/`: `npm run check` and `npm test`.
+- TypeScript stays on version 6 until `svelte-check` supports TypeScript 7 without workarounds.
+- Updates come via Dependabot.
+
+## Releases
+
+- Versions follow SemVer; what needs a new major version is described under "Technology" (image tags).
+- A PR that changes the shipped app (features, fixes, behavior) bumps the version in `Cargo.toml`, `Cargo.lock`, `web/package.json` and `web/package-lock.json` in the same PR and names it in the title, e.g. `Folder colors (v2.2.0)`.
+- CI-, Dependabot- and docs-only PRs get no version of their own; their changes ship with the next release.
+- After the merge: tag `vX.Y.Z` on `main` and push it, then create the GitHub release with release notes (`gh release create`).
+- The tag is the deployment: `release.yml` builds and publishes the image, and installations on `latest` update automatically.

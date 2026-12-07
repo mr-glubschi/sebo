@@ -3,7 +3,7 @@
   import { FOLDER_ICONS } from "./folderIcons";
   import Icon from "./Icon.svelte";
 
-  // Unbekannter oder fehlender Name: normales Ordner-Symbol; ohne Farbe: Akzentfarbe.
+  // Unknown or missing name: normal folder icon; no color: accent color.
   let { name, color }: { name: string | null | undefined; color?: string | null } = $props();
 
   const node = $derived(name && Object.hasOwn(FOLDER_ICONS, name) ? FOLDER_ICONS[name]?.node : undefined);

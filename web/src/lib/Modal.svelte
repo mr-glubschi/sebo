@@ -17,8 +17,8 @@
     dialog.showModal();
   });
 
-  // Schließen per Klick auf den Hintergrund, aber nicht, wenn eine
-  // Textauswahl im Dialog begonnen und außerhalb beendet wurde.
+  // Close by clicking the backdrop, but not when a text selection
+  // started in the dialog and ended outside of it.
   function pointerdown(event: PointerEvent) {
     pressedBackdrop = event.target === dialog;
   }
@@ -33,7 +33,7 @@
   <div class="inner">
     <header>
       <h2>{title}</h2>
-      <button type="button" class="icon" aria-label="Schließen" onclick={() => dialog.close()}>
+      <button type="button" class="icon" aria-label="Close" onclick={() => dialog.close()}>
         <Icon name="close" />
       </button>
     </header>
@@ -74,7 +74,7 @@
     font-size: 1.15rem;
   }
 
-  /* Am Handy als Blatt von unten, damit die Tastatur Platz hat. */
+  /* On phones as a sheet from the bottom so the keyboard has room. */
   @media (max-width: 600px) {
     dialog {
       width: 100%;

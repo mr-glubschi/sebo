@@ -1,9 +1,9 @@
 #!/bin/sh
-# Startet SEBO als PUID:PGID. Läuft der Container als root, werden zuerst
-# die Rechte auf /data gesetzt, danach wird auf den Zielbenutzer gewechselt.
+# Starts SEBO as PUID:PGID. If the container runs as root, the permissions
+# on /data are set first, then it switches to the target user.
 set -eu
 
-# Datenbank und Sicherungen enthalten das 2FA-Geheimnis: nur für den App-Benutzer lesbar.
+# The database and backups contain the 2FA secret: readable only by the app user.
 umask 077
 
 PUID="${PUID:-99}"
@@ -12,13 +12,13 @@ DATA_DIR="${DATA_DIR:-/data}"
 
 if [ "$(id -u)" = "0" ]; then
   mkdir -p "$DATA_DIR"
-  # Nur bei abweichendem Besitzer alles umstellen (spart Zeit bei vielen Bildern).
+  # Only change everything if the owner differs (saves time with many images).
   if [ "$(stat -c '%u:%g' "$DATA_DIR")" != "$PUID:$PGID" ]; then
-    echo "Setze Besitzer von $DATA_DIR auf $PUID:$PGID"
+    echo "Setting owner of $DATA_DIR to $PUID:$PGID"
     if ! chown -R -h "$PUID:$PGID" "$DATA_DIR"; then
-      echo "FEHLER: Rechte auf $DATA_DIR konnten nicht gesetzt werden." >&2
-      echo "Der Ordner auf dem Host muss für root lesbar sein (z. B. chmod 755) oder" >&2
-      echo "schon $PUID:$PGID gehören (chown -R $PUID:$PGID <ordner>)." >&2
+      echo "ERROR: could not set permissions on $DATA_DIR." >&2
+      echo "The folder on the host must be readable by root (e.g. chmod 755) or" >&2
+      echo "already belong to $PUID:$PGID (chown -R $PUID:$PGID <folder>)." >&2
       exit 1
     fi
   fi

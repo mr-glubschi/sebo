@@ -1,15 +1,24 @@
 <script lang="ts">
-  import { api, errorText } from "./api";
+  import { api, errorText, type Place } from "./api";
   import type { Bookmark } from "./bindings/Bookmark";
   import FolderSelect from "./FolderSelect.svelte";
-  import { subtree, type Tree } from "./library";
+  import {
+    bookmarkPlace,
+    parentPlace,
+    PERSONAL,
+    placeKey,
+    placeName,
+    samePlace,
+    subtree,
+    type Tree,
+  } from "./library";
   import Modal from "./Modal.svelte";
   import { toasts } from "./toast.svelte";
 
   interface Props {
     tree: Tree;
     bookmarks: Bookmark[];
-    /** Was verschoben wird. */
+    /** What is being moved. */
     kind: "bookmark" | "folder";
     ids: number[];
     onclose: () => void;
@@ -18,21 +27,24 @@
 
   let { tree, bookmarks, kind, ids, onclose, onchanged }: Props = $props();
 
-  // Vorauswahl: der gemeinsame Ort, falls alle am selben liegen.
-  const initial = (() => {
-    const places = new Set(
+  // Preselection: the common place if all are in the same one.
+  const initial = ((): Place => {
+    const places =
       kind === "bookmark"
-        ? bookmarks.filter((b) => ids.includes(b.id)).map((b) => b.folder_id)
-        : ids.map((id) => tree.byId.get(id)?.parent_id ?? null),
-    );
-    return places.size === 1 ? ([...places][0] ?? null) : null;
+        ? bookmarks.filter((b) => ids.includes(b.id)).map(bookmarkPlace)
+        : ids.flatMap((id) => {
+            const folder = tree.byId.get(id);
+            return folder ? [parentPlace(tree, folder)] : [];
+          });
+    const keys = new Set(places.map(placeKey));
+    return keys.size === 1 && places[0] ? places[0] : PERSONAL;
   })();
 
-  let target = $state<number | null>(initial);
+  let target = $state<Place>(initial);
   let busy = $state(false);
   let error = $state("");
 
-  // Ordner nicht in sich selbst oder einen ihrer Unterordner.
+  // Folders not into themselves or one of their subfolders.
   const exclude = $derived.by(() => {
     const result = new Set<number>();
     if (kind === "folder") {
@@ -44,14 +56,13 @@
   const title = $derived(
     ids.length === 1
       ? kind === "bookmark"
-        ? "Bookmark verschieben"
-        : "Ordner verschieben"
-      : `${ids.length} ${kind === "bookmark" ? "Bookmarks" : "Ordner"} verschieben`,
+        ? "Move bookmark"
+        : "Move folder"
+      : `Move ${ids.length} ${kind === "bookmark" ? "bookmarks" : "folders"}`,
   );
 
   function targetName() {
-    if (target === null) return kind === "bookmark" ? "Unsortiert" : "oberste Ebene";
-    return tree.byId.get(target)?.name ?? "?";
+    return placeName(tree, target, kind === "bookmark" ? "Unsorted" : "top level");
   }
 
   async function submit(event: SubmitEvent) {
@@ -63,19 +74,20 @@
       if (kind === "bookmark") {
         const [only] = ids;
         if (ids.length === 1 && only !== undefined) {
-          await api.updateBookmark(only, { folder_id: target });
+          await api.updateBookmark(only, { place: target });
         } else {
-          await api.bulkBookmarks(ids, { action: "move", folder_id: target });
+          await api.bulkBookmarks(ids, { action: "move", place: target });
         }
       } else {
         for (const id of ids) {
-          if ((tree.byId.get(id)?.parent_id ?? null) !== target) {
-            await api.updateFolder(id, { parent_id: target });
+          const folder = tree.byId.get(id);
+          if (folder && !samePlace(parentPlace(tree, folder), target)) {
+            await api.updateFolder(id, { parent: target });
           }
         }
       }
       toasts.show(
-        `${ids.length === 1 ? "Verschoben" : `${ids.length} verschoben`} → ${targetName()}`,
+        `${ids.length === 1 ? "Moved" : `${ids.length} moved`} → ${targetName()}`,
       );
       onchanged();
       onclose();
@@ -94,16 +106,16 @@
       {tree}
       bind:value={target}
       {exclude}
-      label="Nach"
-      noneLabel={kind === "bookmark" ? "Unsortiert" : "Oberste Ebene"}
+      label="To"
+      noneLabel={kind === "bookmark" ? "Unsorted" : "Top level"}
     />
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="actions">
       <!-- svelte-ignore a11y_autofocus -->
-      <button type="submit" disabled={busy} autofocus>Verschieben</button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="submit" disabled={busy} autofocus>Move</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </form>
 </Modal>

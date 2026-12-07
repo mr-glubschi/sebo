@@ -1,11 +1,13 @@
 <script lang="ts">
   import { api, errorText } from "./api";
   import type { Folder } from "./bindings/Folder";
+  import type { GroupInfo } from "./bindings/GroupInfo";
+  import type { Invite } from "./bindings/Invite";
   import { drag } from "./drag.svelte";
   import Footer from "./Footer.svelte";
   import FolderTree from "./FolderTree.svelte";
   import Icon from "./Icon.svelte";
-  import { folderPath, routePath, type Route, type Tree } from "./library";
+  import { folderPath, rootKey, routePath, type Route, type Tree } from "./library";
   import { selection } from "./selection.svelte";
   import { theme, THEME_LABELS } from "./theme.svelte";
   import { toasts } from "./toast.svelte";
@@ -15,15 +17,23 @@
     route: Route;
     counts: Map<number, number>;
     total: number;
-    unsorted: number;
+    /** Bookmarks without a folder per space (keys like `rootKey`). */
+    unsorted: Map<number | null, number>;
     favorites: number;
+    invites: Invite[];
+    username: string;
     onnavigate: (route: Route) => void;
-    onnewfolder: () => void;
+    /** New folder in the personal space (`null`) or in a group. */
+    onnewfolder: (groupId: number | null) => void;
     onfoldermenu: (folder: Folder, event: MouseEvent, trigger?: HTMLElement) => void;
-    /** Aktion für die ausgewählten Ordner. */
+    ongroupmenu: (group: GroupInfo, event: MouseEvent, trigger?: HTMLElement) => void;
+    onnewgroup: () => void;
+    oninvite: (invite: Invite, accept: boolean) => void;
+    onaccount: () => void;
+    /** Action for the selected folders. */
     onfolderbulk: (action: "merge" | "move" | "delete") => void;
     onlogout: () => void;
-    /** Nach einem Import, damit die Liste neu geladen wird. */
+    /** After an import, so the list is reloaded. */
     onimported: () => void;
   }
 
@@ -34,23 +44,29 @@
     total,
     unsorted,
     favorites,
+    invites,
+    username,
     onnavigate,
     onnewfolder,
     onfoldermenu,
+    ongroupmenu,
+    onnewgroup,
+    oninvite,
+    onaccount,
     onfolderbulk,
     onlogout,
     onimported,
   }: Props = $props();
 
   let fileInput = $state<HTMLInputElement>();
-  /** Wie im Server (`MAX_IMPORT_BYTES`). */
+  /** Same as on the server (`MAX_IMPORT_BYTES`). */
   const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
   function count(n: number, one: string, many: string) {
     return `${n} ${n === 1 ? one : many}`;
   }
 
-  // Aktueller Ordner liegt in einem zugeklappten Ordner: Eltern aufklappen.
+  // The current folder is inside a collapsed folder: expand its parents.
   $effect(() => {
     if (route.kind !== "folder") return;
     const ancestors = folderPath(tree, route.id).slice(0, -1);
@@ -67,18 +83,18 @@
     event.currentTarget.value = "";
     if (!file || importing) return;
     if (file.size > MAX_IMPORT_BYTES) {
-      toasts.show("Die Datei ist zu groß (höchstens 20 MB).", true);
+      toasts.show("The file is too large (at most 20 MB).", true);
       return;
     }
     importing = true;
     try {
       const result = await api.importFile(file);
       const parts = [
-        `${count(result.bookmarks, "Bookmark", "Bookmarks")} und ${result.folders} Ordner importiert`,
+        `Imported ${count(result.bookmarks, "bookmark", "bookmarks")} and ${count(result.folders, "folder", "folders")}`,
       ];
-      if (result.duplicates > 0) parts.push(`${result.duplicates} schon vorhanden`);
-      if (result.invalid > 0) parts.push(`${result.invalid} ungültig`);
-      if (result.dropped > 0) parts.push(`${result.dropped} wegen Obergrenze weggelassen`);
+      if (result.duplicates > 0) parts.push(`${result.duplicates} already present`);
+      if (result.invalid > 0) parts.push(`${result.invalid} invalid`);
+      if (result.dropped > 0) parts.push(`${result.dropped} left out because of the limit`);
       toasts.show(parts.join(", "));
       onimported();
     } catch (e) {
@@ -108,11 +124,11 @@
     try {
       localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
     } catch {
-      // ohne Speicher eben nicht
+      // no storage, then not
     }
   }
 
-  // Normale Klicks innerhalb der App, Strg/Mittelklick öffnet weiterhin einen neuen Tab.
+  // Plain clicks stay within the app, Ctrl/middle click still opens a new tab.
   function navigate(target: Route, event: MouseEvent) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -122,17 +138,21 @@
   }
 
   const selecting = $derived(selection.is("folder"));
-  // Ein gezogener Unterordner kann auf die Überschrift „Ordner“: oberste Ebene.
-  const rootDrop = $derived(
-    drag.item?.kind === "folder" && tree.byId.get(drag.item.id)?.parent_id !== null,
-  );
+  // A dragged subfolder or group folder can be dropped on the heading
+  // “Folders”: personal top level.
+  const rootDrop = $derived.by(() => {
+    if (drag.item?.kind !== "folder") return false;
+    const folder = tree.byId.get(drag.item.id);
+    return folder !== undefined && (folder.parent_id !== null || folder.group_id !== null);
+  });
+  const draggingFolder = $derived(drag.item?.kind === "folder");
 
   const FAVORITES: Route = { kind: "favorites" };
   const ALL: Route = { kind: "all" };
   const UNSORTED: Route = { kind: "unsorted" };
 </script>
 
-<nav aria-label="Ordner">
+<nav aria-label="Folders">
   <div class="brand">SEBO</div>
 
   <ul class="fixed">
@@ -145,7 +165,7 @@
         onclick={(event) => navigate(FAVORITES, event)}
       >
         <Icon name="star" />
-        <span class="name">Favoriten</span>
+        <span class="name">Favorites</span>
         <span class="count">{favorites}</span>
       </a>
     </li>
@@ -156,7 +176,7 @@
         onclick={(event) => navigate(ALL, event)}
       >
         <Icon name="all" />
-        <span class="name">Alle Bookmarks</span>
+        <span class="name">All bookmarks</span>
         <span class="count">{total}</span>
       </a>
     </li>
@@ -169,8 +189,8 @@
         onclick={(event) => navigate(UNSORTED, event)}
       >
         <Icon name="inbox" />
-        <span class="name">Unsortiert</span>
-        <span class="count">{unsorted}</span>
+        <span class="name">Unsorted</span>
+        <span class="count">{unsorted.get(null) ?? 0}</span>
       </a>
     </li>
   </ul>
@@ -178,16 +198,16 @@
   {#if rootDrop}
     <div class="section root-drop" class:drop-over={drag.target === "root"} data-drop="root">
       <Icon name="move" />
-      <span>Hierher: oberste Ebene</span>
+      <span>Drop here: top level</span>
     </div>
   {:else if selecting}
-    <div class="section selectbar" role="toolbar" aria-label="Ausgewählte Ordner">
-      <span class="selected-count">{selection.count} ausgewählt</span>
+    <div class="section selectbar" role="toolbar" aria-label="Selected folders">
+      <span class="selected-count">{selection.count} selected</span>
       <button
         type="button"
         class="icon"
-        aria-label="Zusammenführen"
-        title="Zusammenführen"
+        aria-label="Merge"
+        title="Merge"
         disabled={selection.count < 2}
         onclick={() => onfolderbulk("merge")}
       >
@@ -196,8 +216,8 @@
       <button
         type="button"
         class="icon"
-        aria-label="Verschieben"
-        title="Verschieben"
+        aria-label="Move"
+        title="Move"
         disabled={selection.count === 0}
         onclick={() => onfolderbulk("move")}
       >
@@ -206,8 +226,8 @@
       <button
         type="button"
         class="icon danger-text"
-        aria-label="Löschen"
-        title="Löschen"
+        aria-label="Delete"
+        title="Delete"
         disabled={selection.count === 0}
         onclick={() => onfolderbulk("delete")}
       >
@@ -216,8 +236,8 @@
       <button
         type="button"
         class="icon"
-        aria-label="Auswahl beenden"
-        title="Auswahl beenden"
+        aria-label="End selection"
+        title="End selection"
         onclick={() => selection.clear()}
       >
         <Icon name="close" />
@@ -225,15 +245,15 @@
     </div>
   {:else}
     <div class="section">
-      <span>Ordner</span>
-      <button type="button" class="icon" aria-label="Neuer Ordner" onclick={onnewfolder}>
+      <span>Folders</span>
+      <button type="button" class="icon" aria-label="New folder" onclick={() => onnewfolder(null)}>
         <Icon name="folderPlus" />
       </button>
     </div>
   {/if}
 
-  {#if tree.children.size === 0}
-    <p class="empty">Noch keine Ordner.</p>
+  {#if (tree.children.get(null)?.length ?? 0) === 0}
+    <p class="empty">No folders yet.</p>
   {:else}
     <FolderTree
       {tree}
@@ -251,6 +271,97 @@
     />
   {/if}
 
+  {#if invites.length > 0}
+    <div class="section"><span>Invitations</span></div>
+    <ul class="invites">
+      {#each invites as invite (invite.group_id)}
+        <li>
+          <p>
+            {#if invite.invited_by}<strong>{invite.invited_by}</strong> invites you to{:else}Invitation to{/if}
+            “{invite.group_name}”.
+          </p>
+          <div class="invite-actions">
+            <button type="button" onclick={() => oninvite(invite, true)}>Accept</button>
+            <button type="button" class="secondary" onclick={() => oninvite(invite, false)}>
+              Decline
+            </button>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#each tree.groups as group (group.id)}
+    {@const target: Route = { kind: "group", id: group.id }}
+    {@const drop = `g:${group.id}`}
+    {@const folders = tree.children.get(rootKey(group.id)) ?? []}
+    <!-- Drag folders onto the heading: top level of the group. -->
+    <div
+      class="section group-head"
+      class:drop-over={draggingFolder && drag.target === drop}
+      data-drop={drop}
+      title={group.members.join(", ")}
+    >
+      <span class="group-name">{group.name}</span>
+      <span class="group-buttons">
+        <button
+          type="button"
+          class="icon"
+          aria-label="New folder in {group.name}"
+          onclick={() => onnewfolder(group.id)}
+        >
+          <Icon name="folderPlus" />
+        </button>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Actions for group {group.name}"
+          aria-haspopup="menu"
+          onclick={(event) => ongroupmenu(group, event, event.currentTarget)}
+        >
+          <Icon name="more" />
+        </button>
+      </span>
+    </div>
+    <ul class="fixed">
+      <li>
+        <a
+          href={routePath(target)}
+          class:active={route.kind === "group" && route.id === group.id}
+          class:drop-over={drag.target === drop && !draggingFolder}
+          data-drop={drop}
+          onclick={(event) => navigate(target, event)}
+          oncontextmenu={(event) => ongroupmenu(group, event)}
+        >
+          <Icon name="inbox" />
+          <span class="name">Unsorted</span>
+          <span class="count">{unsorted.get(rootKey(group.id)) ?? 0}</span>
+        </a>
+      </li>
+    </ul>
+    {#if folders.length > 0}
+      <FolderTree
+        {tree}
+        parent={rootKey(group.id)}
+        depth={0}
+        {route}
+        {counts}
+        {collapsed}
+        ontoggle={toggle}
+        onnavigate={navigate}
+        onmenu={onfoldermenu}
+        {selecting}
+        selected={selection.ids}
+        onselect={(id) => selection.toggle(id)}
+      />
+    {/if}
+  {/each}
+
+  <button type="button" class="new-group" onclick={onnewgroup}>
+    <Icon name="users" />
+    New group
+  </button>
+
   <div class="bottom">
     <div class="transfer">
       <button
@@ -258,17 +369,17 @@
         class="secondary"
         disabled={importing}
         onclick={() => fileInput?.click()}
-        title="HTML-Exportdatei eines Browsers oder von SEBO"
+        title="HTML export file from a browser or from SEBO"
       >
-        {importing ? "Importiere …" : "Importieren"}
+        {importing ? "Importing …" : "Import"}
       </button>
-      <a class="button secondary" href="/api/export" download>Exportieren</a>
+      <a class="button secondary" href="/api/export" download>Export</a>
       <button
         type="button"
         class="secondary theme"
         onclick={() => theme.cycle()}
-        title="Darstellung: {THEME_LABELS[theme.value]} (klicken zum Wechseln)"
-        aria-label="Darstellung: {THEME_LABELS[theme.value]}"
+        title="Appearance: {THEME_LABELS[theme.value]} (click to change)"
+        aria-label="Appearance: {THEME_LABELS[theme.value]}"
       >
         <Icon name={theme.value === "light" ? "sun" : theme.value === "dark" ? "moon" : "monitor"} />
       </button>
@@ -280,10 +391,27 @@
         onchange={importFile}
       />
     </div>
-    <button type="button" class="secondary logout" onclick={onlogout}>
-      <Icon name="logout" />
-      Abmelden
-    </button>
+    <div class="account">
+      <button
+        type="button"
+        class="secondary"
+        onclick={onaccount}
+        aria-label="Account: {username}"
+        title="Manage account"
+      >
+        <Icon name="user" />
+        <span class="username">{username}</span>
+      </button>
+      <button
+        type="button"
+        class="secondary icon-only"
+        onclick={onlogout}
+        aria-label="Sign out"
+        title="Sign out"
+      >
+        <Icon name="logout" />
+      </button>
+    </div>
     <Footer />
   </div>
 </nav>
@@ -353,7 +481,7 @@
     color: var(--muted);
   }
 
-  /* Gleiche Höhe wie die Überschrift, damit beim Ziehen nichts springt. */
+  /* Same height as the heading, so nothing jumps while dragging. */
   .root-drop {
     justify-content: flex-start;
     gap: 0.5rem;
@@ -411,12 +539,97 @@
     place-items: center;
   }
 
-  .logout {
+  .account {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .account button {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    width: 100%;
+    min-width: 0;
     font-weight: 500;
+  }
+
+  .account .icon-only {
+    padding-inline: 0.6rem;
+  }
+
+  .username {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-head {
+    gap: 0.25rem;
+    border-radius: calc(var(--radius) - 4px);
+  }
+
+  .group-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-buttons {
+    display: flex;
+    flex: none;
+  }
+
+  .new-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding: 0.45rem 0.5rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    background: none;
+    border: none;
+    border-radius: calc(var(--radius) - 4px);
+  }
+
+  .new-group:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .invites {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .invites li {
+    padding: 0.6rem 0.6rem 0.6rem 0.75rem;
+    border-left: 3px solid var(--accent);
+    background: var(--bg);
+    border-radius: 0 calc(var(--radius) - 4px) calc(var(--radius) - 4px) 0;
+    font-size: 0.9rem;
+  }
+
+  .invites p {
+    margin: 0 0 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .invite-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .invite-actions button {
+    padding: 0.3rem 0.7rem;
+    font-size: 0.85rem;
   }
 
   .bottom :global(footer) {

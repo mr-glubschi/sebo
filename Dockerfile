@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# --- Frontend bauen ---------------------------------------------------------
-# Basis-Images per Digest festgelegt; Dependabot hält sie aktuell.
+# --- Build the frontend ----------------------------------------------------
+# Base images pinned by digest; Dependabot keeps them up to date.
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -9,7 +9,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-# --- Rust: Abhängigkeiten vorab bauen (Cache über cargo-chef) ---------------
+# --- Rust: build dependencies first (cache via cargo-chef) ----------------
 FROM lukemathwalker/cargo-chef:latest-rust-alpine@sha256:3dc65f92f830cadaa78d29ddcc8e23a22c5d6785f7758afdf50eba4e88238966 AS chef
 RUN apk add --no-cache musl-dev
 WORKDIR /app
@@ -28,7 +28,7 @@ COPY migrations ./migrations
 COPY --from=web /web/dist ./web/dist
 RUN cargo build --release --locked
 
-# --- Laufzeit-Image ---------------------------------------------------------
+# --- Runtime image ---------------------------------------------------------
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 RUN apk add --no-cache su-exec tzdata
@@ -36,8 +36,9 @@ RUN apk add --no-cache su-exec tzdata
 COPY --from=builder /app/target/release/sebo /usr/local/bin/sebo
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 COPY --chmod=755 docker/sebo-as-user /usr/local/bin/sebo-as-user
-RUN ln -s sebo-as-user /usr/local/bin/reset-2fa \
- && ln -s sebo-as-user /usr/local/bin/hash-password
+RUN for command in add-user delete-user list-users reset-2fa reset-password; do \
+      ln -s sebo-as-user "/usr/local/bin/$command"; \
+    done
 
 ENV PUID=99 \
     PGID=100 \
