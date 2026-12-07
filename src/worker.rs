@@ -236,6 +236,9 @@ async fn fetch_all(
         Ok(Err(error)) => {
             tracing::info!("Cannot fetch page {url}: {error}");
             result.status = MetaStatus::Failed;
+            if !server_answered(&error) {
+                return result;
+            }
             // Try the icons at the usual places anyway, many sites only block bots.
             (meta::PageMeta::default(), url.clone())
         }
@@ -269,7 +272,9 @@ async fn fetch_all(
         first_processed(fetcher, candidates.iter(), images::process_icon, deadline).await;
 
     // 5. Icons of the home page, e.g. for a subpage without its own.
+    // Not if the bookmark already is the home page (which may redirect).
     if icon.is_none()
+        && home_page(url).is_some()
         && let Some(home) = home_page(&page_url)
         && let Ok(Ok((home_page, home_url))) =
             timeout_at(deadline, fetch_page(fetcher, &home)).await
@@ -306,6 +311,12 @@ fn root_icons(page_url: &Url) -> Vec<Url> {
         .into_iter()
         .filter_map(|path| page_url.join(path).ok())
         .collect()
+}
+
+/// Whether the server answered at all. If it is unreachable (DNS, connection,
+/// timeout), further requests to it would only wait for timeouts.
+fn server_answered(error: &FetchError) -> bool {
+    matches!(error, FetchError::Status(_) | FetchError::TooLarge)
 }
 
 /// The home page of the site, unless `page_url` already is it.
@@ -473,6 +484,10 @@ mod tests {
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 }
                 match pages.get(&path) {
+                    Some((kind, body)) if kind == "redirect" => {
+                        axum::response::Redirect::temporary(std::str::from_utf8(body).unwrap())
+                            .into_response()
+                    }
                     Some((kind, body)) => {
                         ([(header::CONTENT_TYPE, kind.clone())], body.clone()).into_response()
                     }
@@ -725,6 +740,68 @@ mod tests {
                 result.has_image, result.has_icon
             );
         }
+    }
+
+    #[tokio::test]
+    async fn redirected_home_page_is_not_fetched_again() {
+        let pages = [
+            ("/", "redirect", b"/en/".to_vec()),
+            page("/en/", "<title>Home</title>"),
+        ];
+        let (result, requested) = fetch(&pages, "/").await;
+        assert!(!result.has_icon);
+        assert_eq!(
+            requested,
+            ["/", "/en/", "/apple-touch-icon.png", "/favicon.ico"]
+        );
+    }
+
+    #[tokio::test]
+    async fn broken_manifest_falls_back_to_declared_icons() {
+        let pages = [
+            page(
+                "/",
+                r#"<link rel="manifest" href="/missing.webmanifest"><link rel="icon" href="/icon.png">"#,
+            ),
+            image("/icon.png", png(32, 32)),
+        ];
+        let (result, requested) = fetch(&pages, "/").await;
+        assert!(result.has_icon);
+        assert_eq!(requested, ["/", "/missing.webmanifest", "/icon.png"]);
+    }
+
+    #[test]
+    fn fallbacks_only_when_the_server_answered() {
+        // An HTTP error (e.g. a bot block) still allows the usual icon places.
+        assert!(server_answered(&FetchError::Status(
+            reqwest::StatusCode::FORBIDDEN
+        )));
+        assert!(server_answered(&FetchError::TooLarge));
+        // Unreachable host: further requests would only wait for timeouts.
+        assert!(!server_answered(&FetchError::Other(
+            "connection refused".into()
+        )));
+    }
+
+    #[tokio::test]
+    async fn unreachable_host_gets_no_fallback_requests() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let images = tempfile::tempdir().unwrap();
+        let mut files = NewFiles::default();
+        let fetcher = Fetcher::new(true).unwrap();
+        let result = fetch_all(
+            &fetcher,
+            &Url::parse(&format!("http://{address}/article")).unwrap(),
+            images.path(),
+            1,
+            &mut files,
+            Instant::now() + FETCH_DEADLINE,
+        )
+        .await;
+        assert_eq!(result.status, MetaStatus::Failed);
+        assert!(!result.has_icon);
     }
 
     #[test]

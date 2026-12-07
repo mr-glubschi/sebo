@@ -116,7 +116,7 @@ Everything else every user does themselves under **Account** (the button with th
 | `docker exec sebo refresh-images` | fetch preview images and icons again for all bookmarks that are missing one of them (e.g. after an update that knows more image sources) |
 | `docker exec sebo refresh-images --all` | fetch them again for all bookmarks |
 
-The running server works through the queue in the background. Titles you changed yourself are kept, and an image that cannot be found again is kept as well. A preview image you removed by hand comes back.
+The running server works through the queue in the background, newly saved bookmarks still come first. Titles you changed yourself are kept, automatic titles are updated if the page changed its title. An image that cannot be found again is kept, a preview image you removed by hand comes back. Bookmarks to internal addresses are only included with `--all` (useful after turning on `ALLOW_PRIVATE_URLS`).
 
 ## Environment variables
 

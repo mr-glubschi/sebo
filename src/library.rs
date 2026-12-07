@@ -1105,10 +1105,12 @@ pub fn remove_image(conn: &Connection, user: i64, id: i64) -> Result<Bookmark> {
 /// After this many aborted attempts a bookmark counts as failed.
 pub const MAX_FETCH_ATTEMPTS: i64 = 3;
 
+/// Newest first: a large refresh or import must not hold up bookmarks that
+/// were just saved.
 pub fn pending_ids(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<i64>> {
     conn.prepare(
         "SELECT id FROM bookmarks WHERE meta_status = 'pending' AND fetch_attempts < ?2
-         ORDER BY id LIMIT ?1",
+         ORDER BY id DESC LIMIT ?1",
     )?
     .query_map(params![limit as i64, MAX_FETCH_ATTEMPTS], |row| row.get(0))?
     .collect()
@@ -1116,11 +1118,13 @@ pub fn pending_ids(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<i64>
 
 /// Queues bookmarks of all users for a new fetch (command `refresh-images`):
 /// all of them, or only those without a preview image or icon. Bookmarks
-/// already waiting keep their attempt count. Returns how many were queued.
+/// already waiting keep their attempt count. Internal addresses (`skipped`)
+/// only with `all`: without it nothing would change for them. Returns how many were queued.
 pub fn queue_refresh(conn: &Connection, all: bool) -> rusqlite::Result<usize> {
     conn.execute(
         "UPDATE bookmarks SET meta_status = 'pending', fetch_attempts = 0
-         WHERE meta_status <> 'pending' AND (?1 OR has_image = 0 OR has_icon = 0)",
+         WHERE meta_status <> 'pending'
+           AND (?1 OR (meta_status <> 'skipped' AND (has_image = 0 OR has_icon = 0)))",
         params![all],
     )
 }
@@ -1433,9 +1437,38 @@ mod tests {
             .unwrap();
         assert_eq!(attempts, 1);
 
-        assert_eq!(queue_refresh(&conn, true).unwrap(), 1);
+        // Internal addresses only with --all (nothing changes otherwise).
+        conn.execute(
+            "UPDATE bookmarks SET meta_status = 'skipped' WHERE id = ?1",
+            params![ids[1]],
+        )
+        .unwrap();
+        assert_eq!(queue_refresh(&conn, false).unwrap(), 0);
+
+        assert_eq!(queue_refresh(&conn, true).unwrap(), 2);
         assert_eq!(status(ids[0]), MetaStatus::Pending);
         assert_eq!(pending_ids(&conn, 10).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn newest_bookmarks_are_fetched_first() {
+        // A large refresh must not hold up bookmarks that were just saved.
+        let conn = open_test();
+        let u = add(&conn, "anna");
+        let ids: Vec<i64> = (0..3)
+            .map(|i| {
+                create_bookmark(
+                    &conn,
+                    u,
+                    &format!("https://{i}.example/"),
+                    None,
+                    Place::folder(None),
+                )
+                .unwrap()
+                .id
+            })
+            .collect();
+        assert_eq!(pending_ids(&conn, 2).unwrap(), [ids[2], ids[1]]);
     }
 
     #[test]
