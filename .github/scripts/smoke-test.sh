@@ -69,7 +69,10 @@ docker logs sebo 2>&1 | grep -q 'otpauth://' && fail "QR code in the log"
 docker exec sebo list-users | grep -q '^smoketest' || fail "list-users does not know smoketest"
 echo "short" | docker exec -i sebo add-user second >/dev/null 2>&1 && fail "short password accepted"
 [ "$(sudo stat -c '%u:%g' "$DATA/app.db")" = "99:100" ] || fail "database no longer belongs to 99:100 after add-user"
-echo "ok: add-user, list-users"
+docker exec sebo refresh-images | grep -q 'queued' || fail "refresh-images"
+docker exec sebo refresh-images --all | grep -q 'queued' || fail "refresh-images --all"
+docker exec sebo refresh-images --everything >/dev/null 2>&1 && fail "refresh-images accepts unknown option"
+echo "ok: add-user, list-users, refresh-images"
 
 # Login with username (case does not matter), password and TOTP
 CODE="$(node .github/scripts/totp.mjs "$OTP_URL")"

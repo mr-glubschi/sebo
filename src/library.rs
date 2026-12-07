@@ -1114,6 +1114,17 @@ pub fn pending_ids(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<i64>
     .collect()
 }
 
+/// Queues bookmarks of all users for a new fetch (command `refresh-images`):
+/// all of them, or only those without a preview image or icon. Bookmarks
+/// already waiting keep their attempt count. Returns how many were queued.
+pub fn queue_refresh(conn: &Connection, all: bool) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE bookmarks SET meta_status = 'pending', fetch_attempts = 0
+         WHERE meta_status <> 'pending' AND (?1 OR has_image = 0 OR has_icon = 0)",
+        params![all],
+    )
+}
+
 /// Bookmarks whose fetch was aborted several times (e.g. a crash while
 /// processing an image) are not retried endlessly.
 pub fn fail_exhausted(conn: &Connection) -> rusqlite::Result<usize> {
@@ -1375,6 +1386,56 @@ mod tests {
         assert!(parse_url("file:///etc/passwd").is_err());
         assert!(parse_url("").is_err());
         assert!(parse_url(&format!("https://example.com/{}", "a".repeat(3000))).is_err());
+    }
+
+    #[test]
+    fn queue_refresh_for_missing_or_all_images() {
+        let conn = open_test();
+        let u = add(&conn, "anna");
+        let mut ids = Vec::new();
+        for (url, has_image, has_icon) in [
+            ("https://complete.example/", true, true),
+            ("https://no-image.example/", false, true),
+            ("https://no-icon.example/", true, false),
+        ] {
+            let bookmark = create_bookmark(&conn, u, url, None, Place::folder(None)).unwrap();
+            let result = FetchResult {
+                status: MetaStatus::Done,
+                title: None,
+                has_image,
+                has_icon,
+            };
+            store_fetch_result(&conn, bookmark.id, &bookmark.url, &result).unwrap();
+            ids.push(bookmark.id);
+        }
+        let waiting = create_bookmark(
+            &conn,
+            u,
+            "https://waiting.example/",
+            None,
+            Place::folder(None),
+        )
+        .unwrap();
+        begin_fetch(&conn, waiting.id).unwrap();
+        let status = |id| get_bookmark(&conn, u, id).unwrap().meta_status;
+
+        assert_eq!(queue_refresh(&conn, false).unwrap(), 2);
+        assert_eq!(status(ids[0]), MetaStatus::Done);
+        assert_eq!(status(ids[1]), MetaStatus::Pending);
+        assert_eq!(status(ids[2]), MetaStatus::Pending);
+        // A bookmark already waiting keeps its counted attempt.
+        let attempts: i64 = conn
+            .query_row(
+                "SELECT fetch_attempts FROM bookmarks WHERE id = ?1",
+                params![waiting.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(attempts, 1);
+
+        assert_eq!(queue_refresh(&conn, true).unwrap(), 1);
+        assert_eq!(status(ids[0]), MetaStatus::Pending);
+        assert_eq!(pending_ids(&conn, 10).unwrap().len(), 4);
     }
 
     #[test]

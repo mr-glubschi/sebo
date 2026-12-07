@@ -12,11 +12,11 @@ Self-hosted bookmark manager in the style of Raindrop, deliberately reduced to t
 ## Principles
 
 - **Stay minimal.** New features only after discussion. No tagging (favorite is a single flag, not a step towards it), no full-text search, no notes, no sync extensions, no manual sorting of bookmarks (folders can be sorted by dragging), no offline mode.
-- **Multiple users, no admin interface.** Users are managed only through the CLI in the container (`add-user`, `delete-user`, `list-users`, `reset-2fa <name>`, `reset-password <name>`). Every user manages their own account (name, password, new TOTP, delete). No roles, no admins in the web interface.
+- **Multiple users, no admin interface.** Users are managed only through the CLI in the container (`add-user`, `delete-user`, `list-users`, `reset-2fa <name>`, `reset-password <name>`). `refresh-images [--all]` queues bookmarks of all users for a new fetch (default: only those missing an image or icon); no scheduled refresh on purpose. Every user manages their own account (name, password, new TOTP, delete). No roles, no admins in the web interface.
 - **No encryption of the data.** The operator can read all links (like linkding, Linkwarden, Raindrop); the README says so. Don't add E2E encryption, it would prevent the server from fetching images.
 - **Groups without owners.** All members have equal rights (create, change, delete, rename, invite). A group lives until the last member leaves; then everything is deleted. No roles, no trash.
 - **Don't store page content.** Only title, URL, OG image and favicon are stored. No text, no HTML, no archiving.
-- **Images:** OG image first, favicon as fallback and for the list/compact view. No screenshots via headless browser. Stored as JPEG (OG) and PNG (favicon), always re-encoded.
+- **Images:** OG image first, favicon as fallback and for the list/compact view. No screenshots via headless browser. Each kind is a list of candidates in fixed priority, tried until the first one can be fetched and processed (`worker::fetch_all`): preview image `og:image` → `twitter:image` → `itemprop="image"` → `rel="image_src"`; icon `apple-touch-icon` → manifest icon (only without touch icon) → `rel="icon"` → `/apple-touch-icon.png` → `/favicon.ico` → icons of the home page. Attempts are capped per bookmark; what was found before the 30 s deadline is kept. Stored as JPEG (OG) and PNG (favicon), always re-encoded.
 - **Import/export only in the Netscape HTML format.** No vendor-specific formats.
 - **Must work on phones.** Check every UI change on narrow screens and with touch as well.
 - **Few dependencies.** Enable only the needed crate features. Write small things (sessions, routing, drag and drop) yourself rather than adding a library.
