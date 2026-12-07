@@ -1,6 +1,6 @@
 #!/bin/sh
-# Called via the names add-user, delete-user, list-users, reset-2fa and
-# reset-password, e.g. `docker exec -it sebo add-user anna`.
+# Called via the names add-user, delete-user, list-users, reset-2fa,
+# reset-password and refresh-images, e.g. `docker exec -it sebo add-user anna`.
 # Runs as PUID:PGID so the files in /data do not belong to root.
 set -eu
 

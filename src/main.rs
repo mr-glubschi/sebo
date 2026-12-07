@@ -28,7 +28,7 @@ use config::Config;
 use state::AppState;
 
 const USAGE: &str = "Usage: sebo [serve | add-user <name> | delete-user <name> | list-users \
-                     | reset-2fa <name> | reset-password <name>]";
+                     | reset-2fa <name> | reset-password <name> | refresh-images [--all]]";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -42,6 +42,14 @@ fn main() -> ExitCode {
         (Some("list-users"), _) => cli(list_users),
         (Some("reset-2fa"), Some(name)) => cli(|ctx| reset_2fa(ctx, &name)),
         (Some("reset-password"), Some(name)) => cli(|ctx| reset_password(ctx, &name)),
+        (Some("refresh-images"), None) => cli(|ctx| refresh_images(ctx, false)),
+        (Some("refresh-images"), Some(flag)) if flag == "--all" => {
+            cli(|ctx| refresh_images(ctx, true))
+        }
+        (Some("refresh-images"), Some(other)) => {
+            eprintln!("Unknown option: {other}\n{USAGE}");
+            ExitCode::FAILURE
+        }
         (Some("add-user" | "delete-user" | "reset-2fa" | "reset-password"), None) => {
             eprintln!("Please specify a username.\n{USAGE}");
             ExitCode::FAILURE
@@ -252,6 +260,18 @@ fn list_users(cli: &mut Cli) -> Result<(), String> {
         };
         println!("{name}{note}");
     }
+    Ok(())
+}
+
+/// Command `refresh-images [--all]`: fetch the preview images and icons
+/// again, by default only for bookmarks missing one of them. The running
+/// server picks them up within a minute, no restart needed.
+fn refresh_images(cli: &mut Cli, all: bool) -> Result<(), String> {
+    let queued = library::queue_refresh(&cli.conn, all).map_err(|error| error.to_string())?;
+    println!(
+        "{queued} bookmark(s) queued. The running server fetches them in the background, \
+         starting within a minute. No restart needed."
+    );
     Ok(())
 }
 

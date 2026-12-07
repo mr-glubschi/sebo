@@ -11,7 +11,7 @@ A lean, self-hosted bookmark manager for Unraid. Bookmarks appear as cards with 
 - **Self-service account**: change username and password, set up two-factor again (new app, new recovery codes), delete the account
 - **Save bookmarks by drag and drop**: drag a link from another tab, the address bar or the bookmarks bar onto the page. Dropped on a folder in the sidebar, it goes straight there. Several links at once work too.
 - **Add manually**: enter address, name and folder via “Add”. The page title is suggested, and a hint appears if the address is already saved.
-- **Preview images**: the page's preview image (`og:image`), otherwise the favicon, otherwise a colored initial
+- **Preview images**: the page's preview image (`og:image`, `twitter:image` and similar), otherwise the site's icon (touch icon, web app manifest, favicon, also from the home page), otherwise a colored initial
 - **Three views**: cards, list and compact, sorted by name or date. The browser remembers view and sorting.
 - **Favorites**: mark bookmarks as favorites. The favorites are the start page; “All bookmarks” is at `/all`. Every user has their own favorites, also for links in groups.
 - **Grouped by folder**: a button next to the view selection shows all bookmarks in sections per folder, in the order of the sidebar: first your own folders and your own unsorted bookmarks, then each group. Inside a folder this includes all subfolders. Also works with search and favorites.
@@ -108,6 +108,15 @@ There is no admin interface. Everything runs through the container's console, a 
 Without `-it` the password can also be passed via standard input, e.g. `echo 'new-password' | docker exec -i sebo reset-password anna`. It then ends up in the console history, though.
 
 Everything else every user does themselves under **Account** (the button with the username at the bottom of the sidebar): change username, change password (signs out other devices), set up two-factor again and delete the account. Each of these actions requires the password and a code. Two-factor authentication cannot be turned off.
+
+### Fetching images again
+
+| Command | Effect |
+|---|---|
+| `docker exec sebo refresh-images` | fetch preview images and icons again for all bookmarks that are missing one of them (e.g. after an update that knows more image sources) |
+| `docker exec sebo refresh-images --all` | fetch them again for all bookmarks |
+
+The running server works through the queue in the background, newly saved bookmarks still come first. Titles you changed yourself are kept, automatic titles are updated if the page changed its title. An image that cannot be found again is kept, a preview image you removed by hand comes back. Bookmarks to internal addresses are only included with `--all` (useful after turning on `ALLOW_PRIVATE_URLS`).
 
 ## Environment variables
 

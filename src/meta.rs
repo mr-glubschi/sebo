@@ -1,4 +1,6 @@
-//! Reads the title, preview image and favicon from the HTML of a page.
+//! Reads the title, preview images, icons and the manifest link from the
+//! HTML of a page. Everything is a candidate in priority order: the fetch
+//! tries them one after the other and takes the first that works.
 
 use scraper::{Html, Selector};
 use url::Url;
@@ -6,13 +8,21 @@ use url::Url;
 #[derive(Debug, Default, PartialEq)]
 pub struct PageMeta {
     pub title: Option<String>,
-    pub image: Option<Url>,
-    /// Favicon candidates, best first. `/favicon.ico` is always last.
+    /// Preview images, best first: `og:image`, `twitter:image`,
+    /// `itemprop="image"`, `rel="image_src"`.
+    pub images: Vec<Url>,
+    /// `apple-touch-icon`, largest first.
+    pub touch_icons: Vec<Url>,
+    /// Other declared icons, best first: PNG (largest first), other
+    /// formats, SVG. Root fallbacks like `/favicon.ico` are not included.
     pub icons: Vec<Url>,
+    /// Web app manifest, which may list further icons.
+    pub manifest: Option<Url>,
 }
 
 pub const MAX_TITLE_CHARS: usize = 300;
-const MAX_ICON_CANDIDATES: usize = 8;
+/// Candidates kept per list (a page could contain thousands).
+const MAX_CANDIDATES: usize = 8;
 
 pub fn parse(html: &str, page_url: &Url) -> PageMeta {
     // Title, meta tags and icons live in the head: the rest of the page is not needed.
@@ -22,10 +32,7 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
     };
     if !nesting_within(head, MAX_NESTING) {
         tracing::info!("Page {page_url} is nested too deeply, not evaluated");
-        return PageMeta {
-            icons: page_url.join("/favicon.ico").into_iter().collect(),
-            ..Default::default()
-        };
+        return PageMeta::default();
     }
     let document = Html::parse_document(head);
     let selector = |s: &str| Selector::parse(s).expect("valid selector");
@@ -45,23 +52,38 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
     };
 
     let mut og_title = None;
-    let mut image = None;
-    let mut twitter_image = None;
+    let mut og_images = Vec::new();
+    let mut twitter_images = Vec::new();
+    let mut itemprop_images = Vec::new();
     for element in document.select(&selector("meta[content]")) {
         let element = element.value();
+        let Some(content) = element.attr("content") else {
+            continue;
+        };
+        let is_itemprop_image = element.attr("itemprop").is_some_and(|value| {
+            value
+                .split_ascii_whitespace()
+                .any(|v| v.eq_ignore_ascii_case("image"))
+        });
+        if is_itemprop_image && let Some(url) = resolve(content) {
+            push_unique(&mut itemprop_images, url);
+        }
         let key = element
             .attr("property")
             .or_else(|| element.attr("name"))
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let content = element.attr("content").unwrap_or_default();
         match key.as_str() {
             "og:title" if og_title.is_none() => og_title = clean_title(content),
-            "og:image" | "og:image:url" | "og:image:secure_url" if image.is_none() => {
-                image = resolve(content)
+            "og:image" | "og:image:url" | "og:image:secure_url" => {
+                if let Some(url) = resolve(content) {
+                    push_unique(&mut og_images, url);
+                }
             }
-            "twitter:image" | "twitter:image:src" if twitter_image.is_none() => {
-                twitter_image = resolve(content)
+            "twitter:image" | "twitter:image:src" => {
+                if let Some(url) = resolve(content) {
+                    push_unique(&mut twitter_images, url);
+                }
             }
             _ => {}
         }
@@ -74,7 +96,11 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
             .and_then(|element| clean_title(&element.text().collect::<String>()))
     });
 
-    let mut candidates: Vec<(u32, u32, Url)> = Vec::new();
+    let mut image_src = Vec::new();
+    let mut manifest = None;
+    // (priority, size, URL); the higher, the better.
+    let mut touch: Vec<(u32, u32, Url)> = Vec::new();
+    let mut icons: Vec<(u32, u32, Url)> = Vec::new();
     for element in document.select(&selector("link[rel][href]")) {
         let element = element.value();
         let rel = element.attr("rel").unwrap_or_default().to_ascii_lowercase();
@@ -82,58 +108,130 @@ pub fn parse(html: &str, page_url: &Url) -> PageMeta {
         let Some(url) = element.attr("href").and_then(resolve) else {
             continue;
         };
-        let path = url.path().to_ascii_lowercase();
-        let kind = element
-            .attr("type")
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        let is_svg = kind.contains("svg") || path.ends_with(".svg");
-        let is_png = kind.contains("png") || path.ends_with(".png");
-
-        // The higher, the better. SVG only as a last resort.
-        let score = if rels.contains(&"apple-touch-icon")
-            || rels.contains(&"apple-touch-icon-precomposed")
-        {
-            5
-        } else if !rels.contains(&"icon") {
+        if rels.contains(&"manifest") {
+            manifest.get_or_insert(url);
             continue;
-        } else if is_svg {
-            1
-        } else if is_png {
-            4
-        } else {
-            3
-        };
+        }
+        if rels.contains(&"image_src") {
+            push_unique(&mut image_src, url);
+            continue;
+        }
         let size = element
             .attr("sizes")
             .and_then(|sizes| sizes.split(['x', 'X']).next())
             .and_then(|width| width.trim().parse().ok())
             .unwrap_or(0);
-        candidates.push((score, size, url));
+        if rels.contains(&"apple-touch-icon") || rels.contains(&"apple-touch-icon-precomposed") {
+            touch.push((0, size, url));
+            continue;
+        }
+        if !rels.contains(&"icon") {
+            continue;
+        }
+        let path = url.path().to_ascii_lowercase();
+        let kind = element
+            .attr("type")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        // SVG only as a last resort.
+        let score = if kind.contains("svg") || path.ends_with(".svg") {
+            1
+        } else if kind.contains("png") || path.ends_with(".png") {
+            3
+        } else {
+            2
+        };
+        icons.push((score, size, url));
     }
-    candidates.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
 
-    // Keep only the best candidates (a page could contain thousands).
-    let mut icons: Vec<Url> = Vec::new();
-    for (_, _, url) in candidates {
-        if icons.len() >= MAX_ICON_CANDIDATES {
-            break;
-        }
-        if !icons.contains(&url) {
-            icons.push(url);
-        }
-    }
-    if let Ok(fallback) = page_url.join("/favicon.ico")
-        && !icons.contains(&fallback)
-    {
-        icons.push(fallback);
-    }
+    let images = og_images
+        .into_iter()
+        .chain(twitter_images)
+        .chain(itemprop_images)
+        .chain(image_src)
+        .fold(Vec::new(), |mut list, url| {
+            push_unique(&mut list, url);
+            list
+        });
 
     PageMeta {
         title,
-        image: image.or(twitter_image),
-        icons,
+        images,
+        touch_icons: best_first(touch),
+        icons: best_first(icons),
+        manifest,
     }
+}
+
+/// Adds `url` unless it is already there or the list is full.
+fn push_unique(list: &mut Vec<Url>, url: Url) {
+    if list.len() < MAX_CANDIDATES && !list.contains(&url) {
+        list.push(url);
+    }
+}
+
+/// Sorts by priority, then size, and keeps the best candidates.
+fn best_first(mut candidates: Vec<(u32, u32, Url)>) -> Vec<Url> {
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut list = Vec::new();
+    for (_, _, url) in candidates {
+        push_unique(&mut list, url);
+    }
+    list
+}
+
+/// Icons listed in a web app manifest, best first: bitmaps before SVG,
+/// icons for any purpose before maskable ones, larger first. Monochrome-only
+/// icons are skipped: they are single-coloured masks.
+pub fn manifest_icons(json: &[u8], manifest_url: &Url) -> Vec<Url> {
+    use serde_json::Value;
+
+    let Ok(manifest) = serde_json::from_slice::<Value>(json) else {
+        return Vec::new();
+    };
+    let Some(entries) = manifest.get("icons").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let text = |entry: &Value, key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    };
+    let mut candidates = Vec::new();
+    for entry in entries {
+        let Some(url) = entry
+            .get("src")
+            .and_then(Value::as_str)
+            .and_then(|src| manifest_url.join(src.trim()).ok())
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+        else {
+            continue;
+        };
+        let purpose = text(entry, "purpose");
+        let purposes: Vec<&str> = purpose.split_ascii_whitespace().collect();
+        let any = purposes.is_empty() || purposes.contains(&"any");
+        if !any && !purposes.contains(&"maskable") {
+            continue;
+        }
+        let is_svg = text(entry, "type").contains("svg")
+            || url.path().to_ascii_lowercase().ends_with(".svg");
+        let score = match (is_svg, any) {
+            (false, true) => 4,
+            (false, false) => 3,
+            (true, true) => 2,
+            (true, false) => 1,
+        };
+        // "48x48 96x96": the largest width counts.
+        let size = text(entry, "sizes")
+            .split_ascii_whitespace()
+            .filter_map(|size| size.split('x').next()?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        candidates.push((score, size, url));
+    }
+    best_first(candidates)
 }
 
 /// Position of `needle` (ASCII, case-insensitive) in `text`.
@@ -245,21 +343,24 @@ mod tests {
         </head><body>Content</body></html>"#;
         let meta = parse(html, &Url::parse("https://example.com/article/1").unwrap());
         assert_eq!(meta.title.as_deref(), Some("Page Title"));
+        let strings = |list: &[Url]| list.iter().map(|url| url.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            meta.image.unwrap().as_str(),
-            "https://example.com/images/preview.jpg"
+            strings(&meta.images),
+            ["https://example.com/images/preview.jpg"]
         );
-        let icons: Vec<&str> = meta.icons.iter().map(Url::as_str).collect();
         assert_eq!(
-            icons,
+            strings(&meta.touch_icons),
+            ["https://cdn.example.com/apple.png"]
+        );
+        assert_eq!(
+            strings(&meta.icons),
             [
-                "https://cdn.example.com/apple.png",
                 "https://example.com/favicon-32.png",
                 "https://example.com/favicon-16.png",
                 "https://example.com/icon.svg",
-                "https://example.com/favicon.ico",
             ]
         );
+        assert_eq!(meta.manifest, None);
     }
 
     #[test]
@@ -269,8 +370,115 @@ mod tests {
             <meta name="twitter:image" content="https://example.com/t.png"></head>"#;
         let meta = parse(html, &Url::parse("https://example.com/").unwrap());
         assert_eq!(meta.title.as_deref(), Some("Better title"));
-        assert_eq!(meta.image.unwrap().as_str(), "https://example.com/t.png");
-        assert_eq!(meta.icons.len(), 1);
+        assert_eq!(
+            meta.images,
+            [Url::parse("https://example.com/t.png").unwrap()]
+        );
+        assert!(meta.icons.is_empty());
+    }
+
+    #[test]
+    fn preview_images_in_priority_order() {
+        let html = r#"<head>
+            <link rel="image_src" href="/src.jpg">
+            <meta itemprop="image" content="/itemprop.jpg">
+            <meta name="twitter:image" content="/twitter.jpg">
+            <meta property="og:image" content="/og-1.jpg">
+            <meta property="og:image" content="/og-2.jpg">
+            <meta name="twitter:image:src" content="/og-1.jpg">
+            <meta property="og:image" content="javascript:alert(1)">
+        </head>"#;
+        let meta = parse(html, &Url::parse("https://example.com/a/b").unwrap());
+        let images: Vec<&str> = meta.images.iter().map(Url::as_str).collect();
+        assert_eq!(
+            images,
+            [
+                "https://example.com/og-1.jpg",
+                "https://example.com/og-2.jpg",
+                "https://example.com/twitter.jpg",
+                "https://example.com/itemprop.jpg",
+                "https://example.com/src.jpg",
+            ]
+        );
+    }
+
+    #[test]
+    fn touch_icons_and_manifest() {
+        let html = r#"<head>
+            <link rel="apple-touch-icon" href="/touch-120.png" sizes="120x120">
+            <link rel="apple-touch-icon-precomposed" href="/touch-180.png" sizes="180x180">
+            <link rel="shortcut icon" href="/favicon.ico">
+            <link rel="manifest" href="/site.webmanifest">
+            <link rel="manifest" href="/second.webmanifest">
+        </head>"#;
+        let meta = parse(html, &Url::parse("https://example.com/").unwrap());
+        let touch: Vec<&str> = meta.touch_icons.iter().map(Url::as_str).collect();
+        assert_eq!(
+            touch,
+            [
+                "https://example.com/touch-180.png",
+                "https://example.com/touch-120.png",
+            ]
+        );
+        assert_eq!(meta.icons[0].as_str(), "https://example.com/favicon.ico");
+        assert_eq!(
+            meta.manifest.unwrap().as_str(),
+            "https://example.com/site.webmanifest"
+        );
+    }
+
+    #[test]
+    fn candidate_lists_are_limited() {
+        let html = format!(
+            "<head>{}</head>",
+            (0..1000)
+                .map(|i| format!(r#"<link rel="icon" href="/{i}.png" sizes="{i}x{i}">"#))
+                .collect::<String>()
+        );
+        let meta = parse(&html, &Url::parse("https://example.com/").unwrap());
+        assert_eq!(meta.icons.len(), MAX_CANDIDATES);
+        assert_eq!(meta.icons[0].as_str(), "https://example.com/999.png");
+    }
+
+    #[test]
+    fn manifest_icons_best_first() {
+        let json = br#"{"name": "App", "icons": [
+            {"src": "icons/mono.png", "sizes": "512x512", "purpose": "monochrome"},
+            {"src": "icons/vector.svg", "type": "image/svg+xml", "sizes": "any"},
+            {"src": "icons/mask.png", "sizes": "512x512", "purpose": "maskable"},
+            {"src": "icons/small.png", "sizes": "48x48 96x96"},
+            {"src": "icons/large.png", "sizes": "192x192", "purpose": "any maskable"},
+            {"src": "javascript:alert(1)"},
+            {"sizes": "512x512"}
+        ]}"#;
+        let url = Url::parse("https://example.com/app/manifest.json").unwrap();
+        let icons: Vec<String> = manifest_icons(json, &url)
+            .iter()
+            .map(|url| url.to_string())
+            .collect();
+        assert_eq!(
+            icons,
+            [
+                "https://example.com/app/icons/large.png",
+                "https://example.com/app/icons/small.png",
+                "https://example.com/app/icons/mask.png",
+                "https://example.com/app/icons/vector.svg",
+            ]
+        );
+    }
+
+    #[test]
+    fn broken_manifests() {
+        let url = Url::parse("https://example.com/manifest.json").unwrap();
+        for json in [
+            &b"not json"[..],
+            b"[]",
+            b"{}",
+            br#"{"icons": "x"}"#,
+            br#"{"icons": [1, null]}"#,
+        ] {
+            assert!(manifest_icons(json, &url).is_empty());
+        }
     }
 
     #[test]
@@ -324,7 +532,6 @@ mod tests {
     fn empty_page() {
         let meta = parse("", &Url::parse("https://example.com/x").unwrap());
         assert_eq!(meta.title, None);
-        assert_eq!(meta.image, None);
-        assert_eq!(meta.icons[0].as_str(), "https://example.com/favicon.ico");
+        assert_eq!(meta, PageMeta::default());
     }
 }
