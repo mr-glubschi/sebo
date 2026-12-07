@@ -23,7 +23,7 @@
     pointer-events: none;
   }
 
-  /* Über der Aktionsleiste der Mehrfachauswahl */
+  /* Above the action bar of the multi-select */
   :global(html.has-selectbar) .toasts {
     bottom: calc(5rem + env(safe-area-inset-bottom));
   }

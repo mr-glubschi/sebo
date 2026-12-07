@@ -1,5 +1,5 @@
-# Prüfung der Rust-Abhängigkeiten mit cargo-deny:
-# bekannte Sicherheitslücken, erlaubte Lizenzen, Herkunft der Crates.
+# Checks of the Rust dependencies with cargo-deny:
+# known vulnerabilities, allowed licenses, origin of the crates.
 
 [advisories]
 yanked = "deny"
@@ -20,7 +20,7 @@ allow = [
   "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
-# Liste gilt auch für künftige Crates, ungenutzte Einträge sind kein Fehler.
+# The list also applies to future crates, unused entries are not an error.
 unused-allowed-license = "allow"
 
 [licenses.private]

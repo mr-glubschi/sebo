@@ -13,7 +13,7 @@
     groups: GroupInfo[];
     onclose: () => void;
     onrenamed: (username: string) => void;
-    /** Konto gelöscht: zurück zur Anmeldung. */
+    /** Account deleted: back to sign-in. */
     ondeleted: () => void;
   }
 
@@ -40,7 +40,7 @@
 
   const MIN_PASSWORD = 12;
 
-  /** Gruppen, in denen der Benutzer das letzte Mitglied ist. */
+  /** Groups in which the user is the last member. */
   const lastMemberOf = $derived(groups.filter((group) => group.members.length <= 1));
 
   function go(next: Step) {
@@ -77,7 +77,7 @@
     event.preventDefault();
     run(async () => {
       const info = await api.changeUsername(newUsername, confirmation());
-      toasts.show(`Benutzername geändert in „${info.username}“`);
+      toasts.show(`Username changed to “${info.username}”`);
       onrenamed(info.username);
       onclose();
     });
@@ -86,12 +86,12 @@
   function changePassword(event: SubmitEvent) {
     event.preventDefault();
     if (newPassword !== repeat) {
-      error = "Die neuen Passwörter stimmen nicht überein.";
+      error = "The new passwords do not match.";
       return;
     }
     run(async () => {
       await api.changePassword(newPassword, confirmation());
-      toasts.show("Passwort geändert. Andere Geräte sind abgemeldet.");
+      toasts.show("Password changed. Other devices have been signed out.");
       onclose();
     });
   }
@@ -121,23 +121,23 @@
   }
 
   const TITLES: Record<Step["kind"], string> = {
-    menu: "Konto",
-    username: "Benutzername ändern",
-    password: "Passwort ändern",
-    totp: "Zwei-Faktor neu einrichten",
-    totpConfirm: "Zwei-Faktor neu einrichten",
-    totpCodes: "Neue Wiederherstellungscodes",
-    delete: "Konto löschen",
+    menu: "Account",
+    username: "Change username",
+    password: "Change password",
+    totp: "Set up two-factor again",
+    totpConfirm: "Set up two-factor again",
+    totpCodes: "New recovery codes",
+    delete: "Delete account",
   };
 </script>
 
 {#snippet confirm()}
   <label>
-    Aktuelles Passwort
+    Current password
     <input type="password" bind:value={password} autocomplete="current-password" required />
   </label>
   <label>
-    Code aus der App oder Wiederherstellungscode
+    Code from the app or recovery code
     <input
       type="text"
       bind:value={code}
@@ -156,40 +156,40 @@
   {/if}
   <div class="actions">
     <button type="submit" class:danger disabled={busy}>{label}</button>
-    <button type="button" class="secondary" onclick={() => go({ kind: "menu" })}>Zurück</button>
+    <button type="button" class="secondary" onclick={() => go({ kind: "menu" })}>Back</button>
   </div>
 {/snippet}
 
 <Modal title={TITLES[step.kind]} {onclose}>
   {#if step.kind === "menu"}
     <div class="menu">
-      <p>Angemeldet als <strong>{username}</strong>.</p>
+      <p>Signed in as <strong>{username}</strong>.</p>
       <button type="button" class="secondary" onclick={() => go({ kind: "username" })}>
-        Benutzername ändern
+        Change username
       </button>
       <button type="button" class="secondary" onclick={() => go({ kind: "password" })}>
-        Passwort ändern
+        Change password
       </button>
       <button type="button" class="secondary" onclick={() => go({ kind: "totp" })}>
-        Zwei-Faktor neu einrichten
+        Set up two-factor again
       </button>
       <button type="button" class="secondary danger-text" onclick={() => go({ kind: "delete" })}>
-        Konto löschen
+        Delete account
       </button>
     </div>
   {:else if step.kind === "username"}
     <form onsubmit={changeUsername}>
-      <UsernameInput bind:value={newUsername} label="Neuer Benutzername" autocomplete="off" />
+      <UsernameInput bind:value={newUsername} label="New username" autocomplete="off" />
       <p class="hint">
-        Gruppen sehen den neuen Namen. Einladungen gehen künftig an den neuen Namen.
+        Groups see the new name. Invitations go to the new name from now on.
       </p>
       {@render confirm()}
-      {@render actions("Ändern")}
+      {@render actions("Change")}
     </form>
   {:else if step.kind === "password"}
     <form onsubmit={changePassword}>
       <label>
-        Neues Passwort (mindestens {MIN_PASSWORD} Zeichen)
+        New password (at least {MIN_PASSWORD} characters)
         <input
           type="password"
           bind:value={newPassword}
@@ -200,27 +200,27 @@
         />
       </label>
       <label>
-        Neues Passwort wiederholen
+        Repeat new password
         <input type="password" bind:value={repeat} autocomplete="new-password" required />
       </label>
       {@render confirm()}
-      <p class="hint">Alle anderen Geräte werden abgemeldet.</p>
-      {@render actions("Passwort ändern")}
+      <p class="hint">All other devices will be signed out.</p>
+      {@render actions("Change password")}
     </form>
   {:else if step.kind === "totp"}
     <form onsubmit={startTotp}>
       <p>
-        Für eine neue Authenticator-App oder neue Wiederherstellungscodes. Der bisherige Code gilt,
-        bis der neue bestätigt ist. Danach werden alle anderen Geräte abgemeldet.
+        For a new authenticator app or new recovery codes. The current code stays valid until the
+        new one is confirmed. After that all other devices are signed out.
       </p>
       {@render confirm()}
-      {@render actions("Weiter")}
+      {@render actions("Continue")}
     </form>
   {:else if step.kind === "totpConfirm"}
     <form onsubmit={confirmTotp}>
       <TotpSecret setup={step.setup} />
       <label>
-        Code aus der App (neuer Eintrag)
+        Code from the app (new entry)
         <!-- svelte-ignore a11y_autofocus -->
         <input
           type="text"
@@ -232,19 +232,19 @@
           required
         />
       </label>
-      {@render actions("Bestätigen")}
+      {@render actions("Confirm")}
     </form>
   {:else if step.kind === "totpCodes"}
     <RecoveryCodes codes={step.codes} page={false} onDone={onclose} />
   {:else if step.kind === "delete"}
     <form onsubmit={deleteAccount}>
       <p>
-        Das Konto <strong>{username}</strong> wird mit allen eigenen Ordnern, Bookmarks und Bildern
-        endgültig gelöscht. Aus allen Gruppen trittst du aus.
+        The account <strong>{username}</strong> is permanently deleted with all its own folders,
+        bookmarks and images. You leave all groups.
       </p>
       {#if lastMemberOf.length > 0}
         <div class="warning" role="alert">
-          <p>Du bist das letzte Mitglied dieser Gruppen. Sie werden mit allen Ordnern und Links endgültig gelöscht:</p>
+          <p>You are the last member of these groups. They are permanently deleted with all their folders and links:</p>
           <ul>
             {#each lastMemberOf as group (group.id)}
               <li>{group.name}</li>
@@ -253,7 +253,7 @@
         </div>
       {/if}
       {@render confirm()}
-      {@render actions("Konto endgültig löschen", true)}
+      {@render actions("Delete account permanently", true)}
     </form>
   {/if}
 </Modal>

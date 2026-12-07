@@ -5,7 +5,7 @@
     title: string;
     message: string;
     confirmLabel: string;
-    /** Gibt `false` zurück, wenn der Dialog offen bleiben soll. */
+    /** Returns `false` if the dialog should stay open. */
     onconfirm: () => Promise<boolean>;
     onclose: () => void;
   }
@@ -32,7 +32,7 @@
     <button type="button" class="danger" disabled={busy} onclick={confirm} autofocus>
       {confirmLabel}
     </button>
-    <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+    <button type="button" class="secondary" onclick={onclose}>Cancel</button>
   </div>
 </Modal>
 

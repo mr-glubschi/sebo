@@ -1,19 +1,18 @@
 use std::path::PathBuf;
 
-/// Einstellungen aus den Umgebungsvariablen (ohne Passwort, das liest
-/// `password::PasswordCheck` separat, damit es nie in Debug-Ausgaben landet).
+/// Settings from environment variables.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub port: u16,
     pub data_dir: PathBuf,
     pub log_level: String,
-    /// `X-Forwarded-*` von einem Reverse Proxy auswerten.
+    /// Evaluate `X-Forwarded-*` from a reverse proxy.
     pub trust_proxy: bool,
-    /// Erlaubte Hostnamen (klein geschrieben). Leer = jeder Host.
+    /// Allowed host names (lowercase). Empty = any host.
     pub allowed_hosts: Vec<String>,
-    /// Titel und Bilder auch von internen Adressen abrufen.
+    /// Fetch titles and images from internal addresses too.
     pub allow_private_urls: bool,
-    /// Neue Benutzer dürfen sich selbst ein Konto erstellen.
+    /// New users may create an account themselves.
     pub registration: bool,
 }
 
@@ -25,7 +24,7 @@ impl Config {
                 .ok()
                 .filter(|port| *port != 0)
                 .ok_or_else(|| {
-                    format!("PORT muss eine Zahl zwischen 1 und 65535 sein, nicht „{value}“")
+                    format!("PORT must be a number between 1 and 65535, not \"{value}\"")
                 })?,
             None => 8080,
         };
@@ -42,7 +41,7 @@ impl Config {
             "error" | "warn" | "info" | "debug" | "trace"
         ) {
             return Err(format!(
-                "LOG_LEVEL muss error, warn, info, debug oder trace sein, nicht „{log_level}“"
+                "LOG_LEVEL must be error, warn, info, debug or trace, not \"{log_level}\""
             ));
         }
 
@@ -85,7 +84,7 @@ impl Config {
     }
 }
 
-/// Liest eine Umgebungsvariable; leere Werte gelten als nicht gesetzt.
+/// Reads an environment variable; empty values count as unset.
 pub fn env(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
@@ -99,6 +98,6 @@ fn bool_env(name: &str) -> Result<bool, String> {
     {
         None | Some("false" | "0" | "no" | "nein") => Ok(false),
         Some("true" | "1" | "yes" | "ja") => Ok(true),
-        Some(other) => Err(format!("{name} muss true oder false sein, nicht „{other}“")),
+        Some(other) => Err(format!("{name} must be true or false, not \"{other}\"")),
     }
 }

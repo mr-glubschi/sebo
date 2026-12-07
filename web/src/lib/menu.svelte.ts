@@ -1,12 +1,12 @@
-// Kontextmenü: per Rechtsklick (Maus, Kontextmenü-Taste) oder ⋯-Knopf (Touch).
-// Es gibt nur ein Menü gleichzeitig, angezeigt von <ContextMenu> in Home.
+// Context menu: via right-click (mouse, context menu key) or the ⋯ button (touch).
+// There is only one menu at a time, shown by <ContextMenu> in Home.
 
 import type { IconName } from "./Icon.svelte";
 
 export interface MenuItem {
   label: string;
   icon: IconName;
-  /** Gefülltes Symbol (z. B. Stern bei Favoriten). */
+  /** Filled icon (e.g. the star for favorites). */
   filled?: boolean;
   danger?: boolean;
   action: () => void;
@@ -16,7 +16,7 @@ export interface OpenMenu {
   x: number;
   y: number;
   items: MenuItem[];
-  /** Bekommt nach dem Schließen den Fokus zurück. */
+  /** Gets the focus back after closing. */
   trigger: HTMLElement | null;
 }
 
@@ -24,8 +24,8 @@ class MenuState {
   open = $state<OpenMenu | null>(null);
 
   /**
-   * Öffnet das Menü an der Zeigerposition oder, ohne Position (Tastatur,
-   * Knopf), unter dem auslösenden Element.
+   * Opens the menu at the pointer position or, without a position (keyboard,
+   * button), below the triggering element.
    */
   show(event: MouseEvent, items: MenuItem[], trigger?: HTMLElement) {
     event.preventDefault();
@@ -33,7 +33,7 @@ class MenuState {
     const element = trigger ?? (event.currentTarget as HTMLElement | null);
     let x = event.clientX;
     let y = event.clientY;
-    // Tastatur oder Knopf: keine sinnvolle Zeigerposition.
+    // Keyboard or button: no meaningful pointer position.
     if (trigger || (x === 0 && y === 0)) {
       const rect = element?.getBoundingClientRect();
       if (rect) {

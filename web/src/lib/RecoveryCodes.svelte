@@ -2,7 +2,7 @@
   interface Props {
     codes: string[];
     onDone: () => void;
-    /** Eigene Seite (Karte); sonst eingebettet, z. B. in einem Dialog. */
+    /** Own page (card); otherwise embedded, e.g. in a dialog. */
     page?: boolean;
   }
 
@@ -12,7 +12,7 @@
   let copied = $state(false);
 
   const text = $derived(
-    `SEBO Wiederherstellungscodes\nJeder Code funktioniert genau einmal.\n\n${codes.join("\n")}\n`,
+    `SEBO recovery codes\nEach code works exactly once.\n\n${codes.join("\n")}\n`,
   );
 
   async function copy() {
@@ -28,18 +28,18 @@
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "sebo-wiederherstellungscodes.txt";
+    link.download = "sebo-recovery-codes.txt";
     link.click();
     URL.revokeObjectURL(url);
   }
 </script>
 
 <svelte:element this={page ? "main" : "div"} class="codes" class:card={page}>
-  {#if page}<h1>Wiederherstellungscodes</h1>{/if}
+  {#if page}<h1>Recovery codes</h1>{/if}
   <p>
-    Die Zwei-Faktor-Authentifizierung ist eingerichtet. Bewahre diese Codes sicher auf. Mit ihnen
-    kommst du rein, falls du keinen Zugriff auf die Authenticator-App hast. Jeder Code funktioniert
-    genau einmal. <strong>Sie werden nur jetzt angezeigt.</strong>
+    Two-factor authentication is set up. Keep these codes in a safe place. They let you in if
+    you lose access to your authenticator app. Each code works exactly once.
+    <strong>They are only shown now.</strong>
   </p>
 
   <ol>
@@ -49,16 +49,16 @@
   </ol>
 
   <div class="actions">
-    <button type="button" class="secondary" onclick={copy}>{copied ? "Kopiert" : "Kopieren"}</button>
-    <button type="button" class="secondary" onclick={download}>Als Datei speichern</button>
+    <button type="button" class="secondary" onclick={copy}>{copied ? "Copied" : "Copy"}</button>
+    <button type="button" class="secondary" onclick={download}>Save as file</button>
   </div>
 
   <label class="confirm">
     <input type="checkbox" bind:checked={saved} />
-    Ich habe die Codes gesichert.
+    I have saved the codes.
   </label>
 
-  <button type="button" disabled={!saved} onclick={onDone}>Weiter</button>
+  <button type="button" disabled={!saved} onclick={onDone}>Continue</button>
 </svelte:element>
 
 <style>

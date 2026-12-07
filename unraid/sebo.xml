@@ -9,7 +9,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/mr-glubschi/sebo/issues</Support>
   <Project>https://github.com/mr-glubschi/sebo</Project>
-  <Overview>SEBO (Self-hosted Bookmarks): schlanke Bookmark-Verwaltung im Browser. Ordner mit Unterordnern, Symbolen und Farben, Favoriten, Vorschaubilder, drei Ansichten und eine nach Ordnern gruppierte Ansicht, unscharfe Live-Suche, Mehrfachauswahl, Links per Drag &amp; Drop hinzufügen, HTML-Import und -Export, am Handy als Web-App installierbar. Mehrere Benutzer mit Benutzername, Passwort und Zwei-Faktor-Code, gemeinsame Gruppen mit eigenen Ordnern. Konten über die Konsole (docker exec -it sebo add-user NAME) oder mit REGISTRATION=true selbst im Browser anlegen. Daten werden nicht verschlüsselt: Wer den Server betreibt, kann alle Links lesen.</Overview>
+  <Overview>SEBO (Self-hosted Bookmarks): lean bookmark manager in the browser. Folders with subfolders, icons and colors, favorites, preview images, three views plus a view grouped by folder, fuzzy live search, multi-select, add links via drag &amp; drop, HTML import and export, installable as a web app on phones. Multiple users with username, password and two-factor code, shared groups with their own folders. Create accounts via the console (docker exec -it sebo add-user NAME) or let people sign up in the browser with REGISTRATION=true. Data is not encrypted: whoever runs the server can read all links.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/mr-glubschi/sebo/main/unraid/sebo.xml</TemplateURL>
@@ -19,15 +19,15 @@
   <CPUset/>
   <DonateText/>
   <DonateLink/>
-  <Requires>Ersten Benutzer anlegen: in der Konsole des Containers 'add-user NAME' ausführen und den QR-Code mit einer Authenticator-App scannen. Oder Registrierung aktivieren.</Requires>
-  <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port der Weboberfläche." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
-  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/sebo" Mode="rw" Description="Datenbank, Vorschaubilder und tägliche Sicherungen." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/sebo</Config>
-  <Config Name="Registrierung" Target="REGISTRATION" Default="false" Mode="" Description="true zeigt auf der Anmeldeseite „Konto erstellen“: Jeder, der die Seite erreicht, kann sich ein Konto anlegen. false = Konten nur über die Konsole (add-user)." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
-  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID für die Dateien unter /data (Unraid: 99 = nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
-  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID für die Dateien unter /data (Unraid: 100 = users)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
-  <Config Name="Zeitzone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Zeitzone, z. B. Europe/Berlin." Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
-  <Config Name="Hinter Reverse Proxy" Target="TRUST_PROXY" Default="false" Mode="" Description="true, wenn SEBO hinter einem Reverse Proxy (z. B. Nginx Proxy Manager, SWAG) mit HTTPS läuft. Dann werden X-Forwarded-Proto/-Host/-For ausgewertet." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
-  <Config Name="Erlaubte Hostnamen" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Optional, kommagetrennt, z. B. bookmarks.example.com,192.168.1.10. Andere Hostnamen werden abgewiesen (Schutz gegen DNS-Rebinding). Leer = alle." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
-  <Config Name="Interne Adressen abrufen" Target="ALLOW_PRIVATE_URLS" Default="false" Mode="" Description="true erlaubt das Abrufen von Titel und Bildern auch von Adressen im Heimnetz (z. B. 192.168.x.x). Bookmarks auf solche Adressen lassen sich immer speichern." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
-  <Config Name="Log-Level" Target="LOG_LEVEL" Default="info" Mode="" Description="error, warn, info oder debug." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+  <Requires>Create the first user: run 'add-user NAME' in the container console and scan the QR code with an authenticator app. Or enable registration.</Requires>
+  <Config Name="WebUI-Port" Target="8080" Default="8080" Mode="tcp" Description="Port of the web interface." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/sebo" Mode="rw" Description="Database, preview images and daily backups." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/sebo</Config>
+  <Config Name="Registration" Target="REGISTRATION" Default="false" Mode="" Description="true shows &quot;Create account&quot; on the sign-in page: anyone who can reach the page can create an account. false = accounts only via the console (add-user)." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for the files under /data (Unraid: 99 = nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID for the files under /data (Unraid: 100 = users)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Time zone, e.g. Europe/Berlin." Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+  <Config Name="Behind reverse proxy" Target="TRUST_PROXY" Default="false" Mode="" Description="true if SEBO runs behind a reverse proxy (e.g. Nginx Proxy Manager, SWAG) with HTTPS. Then X-Forwarded-Proto/-Host/-For are evaluated." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Allowed host names" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Optional, comma-separated, e.g. bookmarks.example.com,192.168.1.10. Other host names are rejected (protection against DNS rebinding). Empty = all." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Fetch internal addresses" Target="ALLOW_PRIVATE_URLS" Default="false" Mode="" Description="true also allows fetching titles and images from addresses in the home network (e.g. 192.168.x.x). Bookmarks to such addresses can always be saved." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Log-Level" Target="LOG_LEVEL" Default="info" Mode="" Description="error, warn, info or debug." Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
 </Container>

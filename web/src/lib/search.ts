@@ -1,10 +1,10 @@
-// Unscharfe Suche über Titel und Domain (uFuzzy), komplett im Browser.
+// Fuzzy search over title and domain (uFuzzy), entirely in the browser.
 
 import uFuzzy from "@leeoniya/ufuzzy";
 import type { Bookmark } from "./bindings/Bookmark";
 import { host } from "./library";
 
-/** Titel in Abschnitte zerlegt, `match` = Treffer (zum Hervorheben, nur als Text). */
+/** Title split into parts, `match` = hit (for highlighting, text only). */
 export type Part = { text: string; match: boolean };
 
 export interface Hit {
@@ -14,7 +14,7 @@ export interface Hit {
 
 const MAX_RESULTS = 200;
 
-// Unicode-Einstellungen laut uFuzzy-Doku, damit Umlaute und andere Schriften Wortteile sind.
+// Unicode settings per the uFuzzy docs so umlauts and other scripts count as word parts.
 const fuzzy = new uFuzzy({
   intraMode: 1,
   intraIns: 1,
@@ -26,7 +26,7 @@ const fuzzy = new uFuzzy({
   intraContr: String.raw`'\p{L}{1,2}\b`,
 });
 
-/** „Ärger“ findet auch „arger“ und umgekehrt (gleiche Länge, Treffer bleiben passend). */
+/** "Ärger" also finds "arger" and vice versa (same length, so hit ranges still match). */
 function fold(text: string): string {
   return uFuzzy.latinize(text);
 }
@@ -35,16 +35,16 @@ export class SearchIndex {
   private readonly haystack: string[];
 
   constructor(private readonly bookmarks: Bookmark[]) {
-    // Titel und Domain durch einen Zeilenumbruch getrennt, damit Treffer
-    // nicht über die Grenze hinweg zusammengesetzt werden.
+    // Title and domain separated by a line break so hits are not
+    // assembled across the boundary.
     this.haystack = bookmarks.map((b) => fold(`${b.title}\n${host(b.url)}`));
   }
 
-  /** Bestenfalls `MAX_RESULTS` Treffer, dazu die Gesamtzahl. */
+  /** At most `MAX_RESULTS` hits, plus the total count. */
   search(query: string): { hits: Hit[]; total: number } {
     const needle = fold(query.trim());
     if (needle === "") return { hits: [], total: 0 };
-    // outOfOrder: Suchwörter in beliebiger Reihenfolge.
+    // outOfOrder: search words in any order.
     const [indexes, info, order] = fuzzy.search(this.haystack, needle, 1, 1000);
     if (!indexes) return { hits: [], total: 0 };
 
@@ -57,8 +57,8 @@ export class SearchIndex {
         hits.push({ bookmark, title: highlight(bookmark.title, info.ranges[position] ?? []) });
       }
     } else {
-      // Ohne Rangfolge (Suchwörter in anderer Reihenfolge oder sehr viele
-      // Treffer): in Originalreihenfolge.
+      // Without ranking (search words in a different order or very many
+      // hits): in the original order.
       for (const index of indexes.slice(0, MAX_RESULTS)) {
         const bookmark = this.bookmarks[index];
         if (bookmark) hits.push({ bookmark, title: highlightTerms(bookmark.title, needle) });
@@ -69,8 +69,8 @@ export class SearchIndex {
 }
 
 /**
- * Hervorhebung ohne Trefferbereiche von uFuzzy (Suchwörter in anderer
- * Reihenfolge): jedes Suchwort als Teilzeichenkette im Titel markieren.
+ * Highlighting without uFuzzy hit ranges (search words in a different
+ * order): mark every search word as a substring in the title.
  */
 function highlightTerms(title: string, needle: string): Part[] {
   const folded = fold(title).toLowerCase();
@@ -97,7 +97,7 @@ function plain(text: string): Part[] {
   return [{ text, match: false }];
 }
 
-/** Zerlegt den Titel anhand der Trefferbereiche (Paare aus Start und Ende). */
+/** Splits the title by the hit ranges (pairs of start and end). */
 function highlight(title: string, ranges: number[]): Part[] {
   const parts: Part[] = [];
   let position = 0;

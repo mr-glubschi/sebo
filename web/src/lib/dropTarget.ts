@@ -1,8 +1,8 @@
-// Ablageziele beim Ziehen (Werte von `data-drop`), ohne Svelte, damit testbar.
+// Drop targets while dragging (values of `data-drop`), without Svelte so it is testable.
 
 /**
- * Ablageziel: Ordner-ID, eines der festen Ziele, eine Gruppe (ohne Ordner)
- * oder eine Stelle neben einem Ordner.
+ * Drop target: folder ID, one of the fixed targets, a group (without a folder)
+ * or a position next to a folder.
  */
 export type DropTarget =
   | number

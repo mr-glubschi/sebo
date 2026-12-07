@@ -13,7 +13,7 @@ use tower_http::compression::CompressionLayer;
 use crate::{api, security, state::AppState};
 
 /// Das gebaute Svelte-Frontend, eingebettet ins Programm.
-/// Beim Entwickeln (Debug-Build) wird direkt von der Platte gelesen.
+/// During development (debug build) files are read straight from disk.
 #[derive(Embed)]
 #[folder = "web/dist"]
 #[allow_missing = true]
@@ -25,7 +25,7 @@ pub async fn run(state: AppState) -> std::io::Result<()> {
 
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
-        "SEBO {} läuft auf Port {}, Daten in {}",
+        "SEBO {} running on port {}, data in {}",
         env!("CARGO_PKG_VERSION"),
         config.port,
         config.data_dir.display()
@@ -38,7 +38,7 @@ pub async fn run(state: AppState) -> std::io::Result<()> {
     .with_graceful_shutdown(shutdown_signal())
     .await?;
 
-    tracing::info!("SEBO beendet");
+    tracing::info!("SEBO stopped");
     Ok(())
 }
 
@@ -59,8 +59,8 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Liefert Dateien des Frontends aus. Unbekannte Pfade ohne Dateiendung
-/// bekommen `index.html`, damit das Routing im Browser funktioniert.
+/// Serves the frontend files. Unknown paths without a file extension
+/// get `index.html` so routing in the browser works.
 async fn static_file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
 
@@ -84,8 +84,8 @@ async fn static_file(uri: Uri) -> Response {
 
 fn file_response(path: &str, file: rust_embed::EmbeddedFile) -> Response {
     let mime = mime_guess::from_path(path).first_or_octet_stream();
-    // Vite versieht Dateien unter assets/ mit einem Hash im Namen, die
-    // dürfen dauerhaft gecacht werden. Alles andere wird immer neu geprüft.
+    // Vite puts a hash into the names of files under assets/, so they
+    // may be cached forever. Everything else is always revalidated.
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
@@ -101,8 +101,8 @@ fn file_response(path: &str, file: rust_embed::EmbeddedFile) -> Response {
     response
 }
 
-/// Wartet auf Strg+C oder SIGTERM (`docker stop`), damit laufende Anfragen
-/// sauber abgeschlossen werden.
+/// Waits for Ctrl+C or SIGTERM (`docker stop`) so running requests
+/// finish cleanly.
 async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -124,5 +124,5 @@ async fn shutdown_signal() {
         () = ctrl_c => {},
         () = terminate => {},
     }
-    tracing::info!("Beende SEBO …");
+    tracing::info!("Shutting down SEBO …");
 }

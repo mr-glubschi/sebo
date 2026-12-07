@@ -4,16 +4,16 @@
 
   let { setup }: { setup: TotpSetup } = $props();
 
-  // In Vierergruppen, damit es sich abtippen lässt.
+  // In groups of four so it can be typed in.
   const grouped = $derived(setup.secret.match(/.{1,4}/g)?.join(" ") ?? setup.secret);
 </script>
 
 <div class="secret">
-  <p>Scanne den QR-Code mit einer Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator).</p>
-  <QrCode qr={setup.qr} label="QR-Code für die Authenticator-App" />
+  <p>Scan the QR code with an authenticator app (e.g. Aegis, 2FAS, Google Authenticator).</p>
+  <QrCode qr={setup.qr} label="QR code for the authenticator app" />
   <details>
-    <summary>QR-Code lässt sich nicht scannen?</summary>
-    <p>Gib diesen Schlüssel in der App von Hand ein (zeitbasiert, 6 Ziffern, 30 Sekunden):</p>
+    <summary>Can't scan the QR code?</summary>
+    <p>Enter this key in the app manually (time-based, 6 digits, 30 seconds):</p>
     <code>{grouped}</code>
   </details>
 </div>

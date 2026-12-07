@@ -1,7 +1,7 @@
 #!/bin/sh
-# End-to-End-Test im Browser: Registrierung, Gruppen, Einladungen, Konto.
-# Braucht Playwright global (npm i -g playwright) und ein gebautes Frontend
-# (npm run build). Startet einen eigenen Server mit leeren Daten auf Port 8099.
+# End-to-end test in the browser: registration, groups, invitations, account.
+# Needs Playwright globally (npm i -g playwright) and a built frontend
+# (npm run build). Starts its own server with empty data on port 8099.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TMP=$(mktemp -d)

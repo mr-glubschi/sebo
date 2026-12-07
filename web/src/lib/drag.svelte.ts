@@ -3,22 +3,22 @@ import { findUrls, normalizeUrl } from "./links";
 
 export { parseTarget, type DropTarget } from "./dropTarget";
 
-// Verschieben von Bookmarks und Ordnern per Ziehen, für Maus und Touch.
+// Moving bookmarks and folders by dragging, for mouse and touch.
 //
-// Maus: Ziehen beginnt nach ein paar Pixeln Bewegung.
-// Touch: Ziehen beginnt nach langem Drücken; kurzes Wischen scrollt normal.
-// Ablageziele sind Elemente mit `data-drop`: Ordner-ID, "none" (Unsortiert),
-// "root" (oberste Ebene, nur für Ordner), "g:<id>" (Gruppe: Unsortiert bzw.
-// oberste Ebene) oder "fav" (Favoriten, nur für Bookmarks).
-// Ordnerzeilen mit `data-reorder` sind beim Ziehen eines Ordners dreigeteilt: oberer
-// Rand = davor, unterer Rand = danach, Mitte = hinein. Bei `data-reorder="top"`
-// (aufgeklappter Ordner, darunter folgen seine Unterordner) gibt es kein „danach“.
+// Mouse: dragging starts after a few pixels of movement.
+// Touch: dragging starts after a long press; a short swipe scrolls normally.
+// Drop targets are elements with `data-drop`: folder ID, "none" (unsorted),
+// "root" (top level, folders only), "g:<id>" (group: unsorted or top
+// level) or "fav" (favorites, bookmarks only).
+// Folder rows with `data-reorder` are split in three while dragging a folder: top
+// edge = before, bottom edge = after, middle = into. With `data-reorder="top"`
+// (expanded folder, its subfolders follow below) there is no "after".
 
 export type DragItem =
   | { kind: "bookmark"; id: number; label: string }
   | { kind: "folder"; id: number; label: string; icon: string | null; color: string | null };
 
-/** Anteil der Zeilenhöhe oben und unten, der „davor“ bzw. „danach“ bedeutet. */
+/** Share of the row height at the top and bottom that means "before" or "after". */
 const REORDER_EDGE = 0.3;
 
 const LONG_PRESS_MS = 450;
@@ -26,16 +26,16 @@ const MOUSE_THRESHOLD = 6;
 const TOUCH_TOLERANCE = 10;
 
 class DragState {
-  /** Gerade gezogenes Element. */
+  /** Element currently being dragged. */
   item = $state<DragItem | null>(null);
   x = $state(0);
   y = $state(0);
-  /** Wert von `data-drop` unter dem Zeiger (auch beim Ziehen von Links von außen). */
+  /** Value of `data-drop` under the pointer (also when dragging links from outside). */
   target = $state<string | null>(null);
 
-  /** Wird beim Ablegen aufgerufen (von der Seite gesetzt). */
+  /** Called on drop (set by the page). */
   ondrop: ((item: DragItem, target: DropTarget) => void) | null = null;
-  /** Wird beim Start aufgerufen, z. B. um am Handy das Menü zu öffnen. */
+  /** Called at the start, e.g. to open the menu on phones. */
   onstart: ((item: DragItem) => void) | null = null;
 }
 
@@ -55,7 +55,7 @@ export function targetAt(x: number, y: number): string | null {
   return value;
 }
 
-/** Svelte-Action: macht ein Element ziehbar. */
+/** Svelte action: makes an element draggable. */
 export function draggable(node: HTMLElement, initial: DragItem) {
   let item = initial;
   let pointerId: number | null = null;
@@ -63,7 +63,7 @@ export function draggable(node: HTMLElement, initial: DragItem) {
   let startX = 0;
   let startY = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Mit Escape abgebrochen; der Finger bzw. die Maustaste ist noch unten. */
+  /** Cancelled with Escape; the finger or mouse button is still down. */
   let cancelled = false;
 
   function down(event: PointerEvent) {
@@ -111,7 +111,7 @@ export function draggable(node: HTMLElement, initial: DragItem) {
     if (pointerType === "mouse") {
       if (distance > MOUSE_THRESHOLD) begin(event.clientX, event.clientY);
     } else if (distance > TOUCH_TOLERANCE) {
-      // Finger bewegt sich vor Ablauf der Wartezeit: normales Scrollen.
+      // The finger moves before the wait is over: normal scrolling.
       cleanup();
     }
   }
@@ -152,12 +152,12 @@ export function draggable(node: HTMLElement, initial: DragItem) {
     window.removeEventListener("pointercancel", cancel);
   }
 
-  // Während des Ziehens nicht scrollen (muss schon beim Berühren registriert sein).
+  // Do not scroll while dragging (must already be registered on touch).
   function touchmove(event: TouchEvent) {
     if (drag.item && pointerId !== null) event.preventDefault();
   }
 
-  // Langes Drücken öffnet sonst das Kontextmenü des Links.
+  // Otherwise a long press opens the context menu of the link.
   function contextmenu(event: Event) {
     if (pointerId !== null && pointerType !== "mouse") event.preventDefault();
   }
@@ -182,12 +182,12 @@ export function draggable(node: HTMLElement, initial: DragItem) {
   };
 }
 
-// Das native Ziehen von Links und Bildern würde mit dem eigenen Ziehen kollidieren.
+// Native dragging of links and images would collide with our own dragging.
 function preventNativeDrag(event: DragEvent) {
   event.preventDefault();
 }
 
-/** Der Klick nach dem Loslassen soll den Link nicht öffnen. */
+/** The click after releasing should not open the link. */
 function suppressClick() {
   const block = (event: MouseEvent) => {
     event.preventDefault();
@@ -204,7 +204,7 @@ export interface DroppedLink {
 
 const MAX_DROPPED = 100;
 
-/** Enthält das Ziehen von außen einen Link oder Text? */
+/** Does the drag from outside contain a link or text? */
 export function hasLink(data: DataTransfer | null): boolean {
   if (!data) return false;
   const types = Array.from(data.types);
@@ -213,11 +213,11 @@ export function hasLink(data: DataTransfer | null): boolean {
   );
 }
 
-/** Links aus einem Ablegen von außen lesen (Browser-Tab, Lesezeichen, Text). */
+/** Read links from a drop from outside (browser tab, bookmark, text). */
 export function droppedLinks(data: DataTransfer): DroppedLink[] {
   const links: DroppedLink[] = [];
 
-  // Firefox: abwechselnd URL und Titel
+  // Firefox: alternating URL and title
   const moz = data.getData("text/x-moz-url");
   if (moz) {
     const lines = moz.split(/\r?\n/);
@@ -267,7 +267,7 @@ export function droppedLinks(data: DataTransfer): DroppedLink[] {
   return result;
 }
 
-// Text des ersten Links. DOMParser führt nichts aus; das Ergebnis wird nur als Text verwendet.
+// Text of the first link. DOMParser runs nothing; the result is only used as text.
 function titleFromHtml(html: string): string | undefined {
   if (!html) return undefined;
   const doc = new DOMParser().parseFromString(html, "text/html");

@@ -1,6 +1,6 @@
 [package]
 name = "sebo"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 description = "SEBO – Self-hosted Bookmarks"
 license = "AGPL-3.0-only"
@@ -39,7 +39,7 @@ strip = true
 lto = "thin"
 codegen-units = 1
 
-# Passwort-Hashes sind im Debug-Build sonst sehr langsam (Tests, `cargo run`).
+# Otherwise password hashes are very slow in debug builds (tests, `cargo run`).
 [profile.dev.package.argon2]
 opt-level = 3
 

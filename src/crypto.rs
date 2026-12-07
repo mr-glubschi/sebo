@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
-    getrandom::fill(&mut bytes).expect("Zufallsgenerator des Betriebssystems nicht verfügbar");
+    getrandom::fill(&mut bytes).expect("operating system random number generator unavailable");
     bytes
 }
 
@@ -31,7 +31,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sha256_bekannter_wert() {
+    fn sha256_known_value() {
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

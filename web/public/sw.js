@@ -1,8 +1,8 @@
-// Service Worker von SEBO: hält nur die App-Hülle (Skripte, Stile, Icons) vor.
-// API-Antworten und Bookmark-Bilder werden nie zwischengespeichert, es gibt keinen Offline-Modus.
+// SEBO service worker: only keeps the app shell (scripts, styles, icons).
+// API responses and bookmark images are never cached, there is no offline mode.
 
 const CACHE = "sebo-shell-v3";
-// Nach Updates liegen alte Dateien im Cache: nur die neuesten behalten.
+// After updates old files remain in the cache: keep only the newest.
 const MAX_ENTRIES = 30;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -22,7 +22,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Gehashte Dateien ändern sich nie: aus dem Cache, sonst laden und merken.
+  // Hashed files never change: from the cache, otherwise load and remember.
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
@@ -38,5 +38,5 @@ self.addEventListener("fetch", (event) => {
       }),
     );
   }
-  // Alles andere (Seite, API, Bilder) geht direkt ans Netz.
+  // Everything else (page, API, images) goes straight to the network.
 });

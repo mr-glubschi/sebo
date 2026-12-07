@@ -1,5 +1,5 @@
-//! API für Gruppen. Inhalte (Ordner, Bookmarks) laufen über die
-//! Bibliotheks-API mit `group_id`; hier geht es nur um die Gruppe selbst.
+//! API for groups. Content (folders, bookmarks) goes through the library
+//! API with `group_id`; this is only about the group itself.
 
 use axum::{
     Json, Router,
@@ -59,7 +59,7 @@ struct InviteInput {
     username: String,
 }
 
-/// Antwortet immer gleich, ob es den Namen gibt oder nicht.
+/// Always responds the same, whether the name exists or not.
 async fn invite(
     Authenticated(user): Authenticated,
     State(state): State<AppState>,
@@ -94,7 +94,7 @@ async fn decline(
 
 #[derive(Serialize)]
 struct LeaveResult {
-    /// Die Gruppe wurde gelöscht, weil kein Mitglied mehr übrig war.
+    /// The group was deleted because no member was left.
     group_deleted: bool,
 }
 
@@ -106,7 +106,7 @@ async fn leave(
     let outcome = run_db(&state, move |conn| groups::leave(conn, user, id)).await?;
     remove_image_files(&state.images_dir, &outcome.deleted_bookmarks);
     if outcome.group_deleted {
-        tracing::info!("Gruppe gelöscht: letztes Mitglied ausgetreten");
+        tracing::info!("Group deleted: last member left");
     }
     Ok(Json(LeaveResult {
         group_deleted: outcome.group_deleted,
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn gruppe_ueber_die_api() {
+    async fn group_via_api() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let ben = add_user(&state, "ben", true).await;
@@ -153,20 +153,20 @@ mod tests {
             "POST",
             "/api/groups",
             &a,
-            Some(json!({ "name": "Familie" })),
+            Some(json!({ "name": "Family" })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
         let id = group["id"].as_i64().unwrap();
         let path = |action: &str| format!("/api/groups/{id}/{action}");
 
-        // Einladung an unbekannten und bekannten Namen: gleiche Antwort.
+        // Invitation to an unknown and a known name: same response.
         let (s1, b1) = call(
             &state,
             "POST",
             &path("invite"),
             &a,
-            Some(json!({ "username": "niemand" })),
+            Some(json!({ "username": "nobody" })),
         )
         .await;
         let (s2, b2) = call(
@@ -180,11 +180,11 @@ mod tests {
         assert_eq!((s1, &b1), (StatusCode::NO_CONTENT, &Value::Null));
         assert_eq!((s2, &b2), (s1, &b1));
 
-        // Ben sieht die Einladung, Anna sieht nichts davon.
+        // Ben sees the invitation, Anna sees nothing of it.
         let invites = library(&state, &b).await["invites"].clone();
         assert_eq!(
             invites,
-            json!([{ "group_id": id, "group_name": "Familie", "invited_by": "anna", "created_at": invites[0]["created_at"] }])
+            json!([{ "group_id": id, "group_name": "Family", "invited_by": "anna", "created_at": invites[0]["created_at"] }])
         );
         assert_eq!(library(&state, &a).await["invites"], json!([]));
         assert_eq!(
@@ -192,12 +192,12 @@ mod tests {
             json!(["anna"])
         );
 
-        // Fremde dürfen nichts.
+        // Outsiders may do nothing.
         for (method, action, body) in [
             ("POST", "invite", Some(json!({ "username": "mallory" }))),
             ("POST", "leave", None),
             ("POST", "accept", None),
-            ("PATCH", "", Some(json!({ "name": "Gekapert" }))),
+            ("PATCH", "", Some(json!({ "name": "Hijacked" }))),
         ] {
             let target = if action.is_empty() {
                 format!("/api/groups/{id}")
@@ -217,7 +217,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
-        // Ben nimmt an und arbeitet in der Gruppe.
+        // Ben accepts and works in the group.
         let (status, joined) = call(&state, "POST", &path("accept"), &b, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(joined["members"], json!(["anna", "ben"]));
@@ -226,7 +226,7 @@ mod tests {
             "POST",
             "/api/folders",
             &b,
-            Some(json!({ "name": "Ferien", "group_id": id })),
+            Some(json!({ "name": "Holidays", "group_id": id })),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
@@ -236,13 +236,16 @@ mod tests {
             "POST",
             "/api/bookmarks",
             &b,
-            Some(json!({ "url": "https://ferien.example", "folder_id": folder["id"] })),
+            Some(json!({ "url": "https://holidays.example", "folder_id": folder["id"] })),
         )
         .await;
         assert_eq!(link["group_id"], id);
         let anna_sees = library(&state, &a).await;
-        assert_eq!(anna_sees["bookmarks"][0]["url"], "https://ferien.example/");
-        assert_eq!(anna_sees["folders"][0]["name"], "Ferien");
+        assert_eq!(
+            anna_sees["bookmarks"][0]["url"],
+            "https://holidays.example/"
+        );
+        assert_eq!(anna_sees["folders"][0]["name"], "Holidays");
         assert!(
             library(&state, &m).await["bookmarks"]
                 .as_array()
@@ -250,18 +253,18 @@ mod tests {
                 .is_empty()
         );
 
-        // Umbenennen durch jedes Mitglied.
+        // Every member can rename.
         let (_, renamed) = call(
             &state,
             "PATCH",
             &format!("/api/groups/{id}"),
             &b,
-            Some(json!({ "name": "Ferien-Gruppe" })),
+            Some(json!({ "name": "Holiday group" })),
         )
         .await;
-        assert_eq!(renamed["name"], "Ferien-Gruppe");
+        assert_eq!(renamed["name"], "Holiday group");
 
-        // Anna geht: Gruppe bleibt für Ben.
+        // Anna leaves: the group stays for Ben.
         let (status, left) = call(&state, "POST", &path("leave"), &a, None).await;
         assert_eq!(
             (status, left),
@@ -281,7 +284,7 @@ mod tests {
             1
         );
 
-        // Ben geht als Letzter: Gruppe, Inhalt und Bilder weg.
+        // Ben leaves last: group, content and images are gone.
         let link_id = link["id"].as_i64().unwrap();
         let image = crate::library::image_path(&state.images_dir, link_id);
         std::fs::write(&image, b"x").unwrap();
@@ -295,7 +298,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ablehnen_ist_still() {
+    async fn declining_is_silent() {
         let state = test_state().await;
         let anna = add_user(&state, "anna", true).await;
         let ben = add_user(&state, "ben", true).await;
@@ -330,10 +333,10 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        // Annas Sicht ist exakt wie vorher, Ben hat keine Einladung mehr.
+        // Anna's view is exactly as before, Ben has no invitation anymore.
         assert_eq!(library(&state, &a).await, before);
         assert_eq!(library(&state, &b).await["invites"], json!([]));
-        // Ablehnen ohne Einladung antwortet gleich.
+        // Declining without an invitation responds the same.
         let (status, _) = call(
             &state,
             "POST",

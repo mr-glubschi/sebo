@@ -1,9 +1,9 @@
-//! Gruppen: geteilte Bereiche ohne Besitzer. Jedes Mitglied darf alles,
-//! auch weitere Benutzer einladen. Verlässt das letzte Mitglied die Gruppe,
-//! wird sie mit allen Ordnern und Bookmarks gelöscht.
+//! Groups: shared spaces without an owner. Every member may do everything,
+//! including inviting more users. When the last member leaves the group, it
+//! is deleted with all its folders and bookmarks.
 //!
-//! Einladungen sind still: Wer einlädt, erfährt nie, ob es den Namen gibt,
-//! ob die Einladung offen ist, angenommen oder abgelehnt wurde.
+//! Invitations are silent: the inviter never learns whether the name exists,
+//! or whether the invitation is open, accepted or declined.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -14,8 +14,8 @@ use crate::{
     users::normalize_username,
 };
 
-/// Höchstzahl offener Einladungen pro Empfänger (Schutz gegen Spam).
-/// Weitere werden still verworfen.
+/// Maximum number of open invitations per recipient (protects against spam).
+/// Further ones are silently dropped.
 pub const MAX_PENDING_INVITES: i64 = 20;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -24,7 +24,7 @@ pub struct GroupInfo {
     #[cfg_attr(test, ts(type = "number"))]
     pub id: i64,
     pub name: String,
-    /// Benutzernamen der Mitglieder, alphabetisch.
+    /// Usernames of the members, alphabetical.
     pub members: Vec<String>,
     #[cfg_attr(test, ts(type = "number"))]
     pub created_at: i64,
@@ -36,7 +36,7 @@ pub struct Invite {
     #[cfg_attr(test, ts(type = "number"))]
     pub group_id: i64,
     pub group_name: String,
-    /// Wer eingeladen hat (`None`, wenn dieses Konto inzwischen gelöscht ist).
+    /// Who invited (`None` if that account has since been deleted).
     pub invited_by: Option<String>,
     #[cfg_attr(test, ts(type = "number"))]
     pub created_at: i64,
@@ -59,7 +59,7 @@ fn ensure_member(conn: &Connection, user: i64, group: i64) -> Result<()> {
 }
 
 fn clean_group_name(input: &str) -> Result<String> {
-    clean_name(input).ok_or_else(|| invalid("Bitte einen Gruppennamen angeben"))
+    clean_name(input).ok_or_else(|| invalid("Please enter a group name"))
 }
 
 fn members(conn: &Connection, group: i64) -> rusqlite::Result<Vec<String>> {
@@ -71,7 +71,7 @@ fn members(conn: &Connection, group: i64) -> rusqlite::Result<Vec<String>> {
     .collect()
 }
 
-/// Gruppe, sofern `user` Mitglied ist.
+/// The group, provided `user` is a member.
 pub fn get(conn: &Connection, user: i64, group: i64) -> Result<GroupInfo> {
     ensure_member(conn, user, group)?;
     let (name, created_at): (String, i64) = conn
@@ -90,7 +90,7 @@ pub fn get(conn: &Connection, user: i64, group: i64) -> Result<GroupInfo> {
     })
 }
 
-/// Gruppen des Benutzers, nach Namen sortiert.
+/// Groups of the user, sorted by name.
 pub fn list(conn: &Connection, user: i64) -> rusqlite::Result<Vec<GroupInfo>> {
     let rows: Vec<(i64, String, i64)> = conn
         .prepare(
@@ -114,7 +114,7 @@ pub fn list(conn: &Connection, user: i64) -> rusqlite::Result<Vec<GroupInfo>> {
         .collect()
 }
 
-/// Offene Einladungen an den Benutzer.
+/// Open invitations to the user.
 pub fn invites(conn: &Connection, user: i64) -> rusqlite::Result<Vec<Invite>> {
     conn.prepare(
         "SELECT i.group_id, g.name, u.username, i.created_at FROM group_invites i
@@ -133,7 +133,7 @@ pub fn invites(conn: &Connection, user: i64) -> rusqlite::Result<Vec<Invite>> {
     .collect()
 }
 
-/// Legt eine Gruppe an; der Benutzer ist ihr erstes Mitglied.
+/// Creates a group; the user is its first member.
 pub fn create(conn: &Connection, user: i64, name: &str) -> Result<GroupInfo> {
     let name = clean_group_name(name)?;
     let now = now_secs();
@@ -149,7 +149,7 @@ pub fn create(conn: &Connection, user: i64, name: &str) -> Result<GroupInfo> {
     get(conn, user, id)
 }
 
-/// Benennt eine Gruppe um (jedes Mitglied darf das).
+/// Renames a group (every member may do this).
 pub fn rename(conn: &Connection, user: i64, group: i64, name: &str) -> Result<GroupInfo> {
     ensure_member(conn, user, group)?;
     let name = clean_group_name(name)?;
@@ -160,14 +160,14 @@ pub fn rename(conn: &Connection, user: i64, group: i64, name: &str) -> Result<Gr
     get(conn, user, group)
 }
 
-/// Lädt einen Benutzer ein. Gelingt aus Sicht des Aufrufers immer (sofern er
-/// selbst Mitglied ist): unbekannte Namen, Mitglieder, doppelte Einladungen
-/// und Einladungen über der Obergrenze werden still übergangen.
+/// Invites a user. From the caller's point of view this always succeeds (as
+/// long as they are a member): unknown names, members, duplicate invitations
+/// and invitations above the limit are silently skipped.
 pub fn invite(conn: &Connection, user: i64, group: i64, username: &str) -> Result<()> {
     ensure_member(conn, user, group)?;
     let username = normalize_username(username);
     if username.is_empty() || username.len() > crate::users::MAX_USERNAME {
-        return Err(invalid("Bitte einen Benutzernamen angeben"));
+        return Err(invalid("Please enter a username"));
     }
     let Some(target) = crate::users::find_id(conn, &username)? else {
         return Ok(());
@@ -191,7 +191,7 @@ pub fn invite(conn: &Connection, user: i64, group: i64, username: &str) -> Resul
     Ok(())
 }
 
-/// Nimmt eine Einladung an. Ohne Einladung: `NotFound`.
+/// Accepts an invitation. Without an invitation: `NotFound`.
 pub fn accept(conn: &Connection, user: i64, group: i64) -> Result<GroupInfo> {
     let removed = conn.execute(
         "DELETE FROM group_invites WHERE group_id = ?1 AND user_id = ?2",
@@ -207,8 +207,8 @@ pub fn accept(conn: &Connection, user: i64, group: i64) -> Result<GroupInfo> {
     get(conn, user, group)
 }
 
-/// Lehnt eine Einladung ab. Still: Es bleibt keine Spur, und die Antwort ist
-/// immer gleich, auch ohne Einladung.
+/// Declines an invitation. Silent: no trace remains, and the response is
+/// always the same, even without an invitation.
 pub fn decline(conn: &Connection, user: i64, group: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM group_invites WHERE group_id = ?1 AND user_id = ?2",
@@ -219,13 +219,13 @@ pub fn decline(conn: &Connection, user: i64, group: i64) -> Result<()> {
 
 #[derive(Debug, Default, PartialEq)]
 pub struct LeaveOutcome {
-    /// Die Gruppe hatte kein Mitglied mehr und wurde gelöscht.
+    /// The group had no members left and was deleted.
     pub group_deleted: bool,
-    /// Gelöschte Bookmarks (für die Bilddateien).
+    /// Deleted bookmarks (for the image files).
     pub deleted_bookmarks: Vec<i64>,
 }
 
-/// Verlässt eine Gruppe in einer Transaktion.
+/// Leaves a group in a transaction.
 pub fn leave(conn: &mut Connection, user: i64, group: i64) -> Result<LeaveOutcome> {
     let tx = conn.transaction()?;
     let outcome = leave_in(&tx, user, group)?;
@@ -233,8 +233,8 @@ pub fn leave(conn: &mut Connection, user: i64, group: i64) -> Result<LeaveOutcom
     Ok(outcome)
 }
 
-/// Verlässt eine Gruppe (innerhalb einer laufenden Transaktion). War der
-/// Benutzer das letzte Mitglied, wird die Gruppe mit allem Inhalt gelöscht.
+/// Leaves a group (inside a running transaction). If the user was the
+/// last member, the group is deleted with all its content.
 pub(crate) fn leave_in(tx: &Connection, user: i64, group: i64) -> Result<LeaveOutcome> {
     ensure_member(tx, user, group)?;
     tx.execute(
@@ -247,7 +247,7 @@ pub(crate) fn leave_in(tx: &Connection, user: i64, group: i64) -> Result<LeaveOu
         |row| row.get(0),
     )?;
     if remaining > 0 {
-        // Favoriten auf Bookmarks der Gruppe gehören nicht mehr dazu.
+        // Favorites on bookmarks of the group no longer apply.
         prune_favorites(tx)?;
         return Ok(LeaveOutcome::default());
     }
@@ -255,7 +255,7 @@ pub(crate) fn leave_in(tx: &Connection, user: i64, group: i64) -> Result<LeaveOu
         .prepare("SELECT id FROM bookmarks WHERE group_id = ?1")?
         .query_map(params![group], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    // ON DELETE CASCADE: Ordner, Bookmarks, Favoriten darauf, Einladungen.
+    // ON DELETE CASCADE: folders, bookmarks, favorites on them, invitations.
     tx.execute("DELETE FROM groups WHERE id = ?1", params![group])?;
     Ok(LeaveOutcome {
         group_deleted: true,
@@ -280,39 +280,39 @@ mod tests {
     }
 
     #[test]
-    fn anlegen_einladen_annehmen() {
+    fn create_invite_accept() {
         let conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
-        let group = create(&conn, anna, "  Familie ").unwrap();
-        assert_eq!(group.name, "Familie");
+        let group = create(&conn, anna, "  Family ").unwrap();
+        assert_eq!(group.name, "Family");
         assert_eq!(group.members, vec!["anna".to_string()]);
         assert!(matches!(
             create(&conn, anna, "  "),
             Err(LibraryError::Invalid(_))
         ));
 
-        // Ben sieht die Gruppe nicht, bevor er angenommen hat.
+        // Ben does not see the group before accepting.
         assert_eq!(get(&conn, ben, group.id), Err(LibraryError::NotFound));
         assert!(list(&conn, ben).unwrap().is_empty());
 
-        // Gross geschriebener Name trifft denselben Benutzer.
+        // An uppercase name hits the same user.
         invite(&conn, anna, group.id, " BEN ").unwrap();
         let open = invites(&conn, ben).unwrap();
         assert_eq!(open.len(), 1);
-        assert_eq!(open[0].group_name, "Familie");
+        assert_eq!(open[0].group_name, "Family");
         assert_eq!(open[0].invited_by.as_deref(), Some("anna"));
 
         let joined = accept(&conn, ben, group.id).unwrap();
         assert_eq!(joined.members, vec!["anna".to_string(), "ben".to_string()]);
         assert!(invites(&conn, ben).unwrap().is_empty());
-        // Ohne (weitere) Einladung kein Beitritt.
+        // No joining without a (further) invitation.
         assert_eq!(accept(&conn, ben, group.id), Err(LibraryError::NotFound));
 
-        // Jedes Mitglied darf umbenennen und einladen.
+        // Every member may rename and invite.
         assert_eq!(
-            rename(&conn, ben, group.id, "Familie B").unwrap().name,
-            "Familie B"
+            rename(&conn, ben, group.id, "Family B").unwrap().name,
+            "Family B"
         );
         let carla = add(&conn, "carla");
         invite(&conn, ben, group.id, "carla").unwrap();
@@ -320,11 +320,11 @@ mod tests {
     }
 
     #[test]
-    fn nichtmitglieder_duerfen_nichts() {
+    fn non_members_may_do_nothing() {
         let conn = open_test();
         let anna = add(&conn, "anna");
         let mallory = add(&conn, "mallory");
-        let group = create(&conn, anna, "Privat").unwrap();
+        let group = create(&conn, anna, "Private").unwrap();
         assert_eq!(
             invite(&conn, mallory, group.id, "mallory"),
             Err(LibraryError::NotFound)
@@ -342,7 +342,7 @@ mod tests {
             leave(&mut conn, mallory, group.id),
             Err(LibraryError::NotFound)
         );
-        // Auch über die Bibliothek: kein Anlegen in fremden Gruppen.
+        // Also through the library: no creating in foreign groups.
         assert!(matches!(
             library::create_bookmark(
                 &conn,
@@ -360,20 +360,20 @@ mod tests {
     }
 
     #[test]
-    fn einladungen_sind_still() {
+    fn invitations_are_silent() {
         let conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
         let group = create(&conn, anna, "G").unwrap();
-        // Unbekannter Name, Mitglied selbst, doppelt: immer dieselbe Antwort.
-        assert_eq!(invite(&conn, anna, group.id, "gibt-es-nicht"), Ok(()));
+        // Unknown name, the member themself, duplicate: always the same response.
+        assert_eq!(invite(&conn, anna, group.id, "does-not-exist"), Ok(()));
         assert_eq!(invite(&conn, anna, group.id, "anna"), Ok(()));
         assert_eq!(invite(&conn, anna, group.id, "ben"), Ok(()));
         assert_eq!(invite(&conn, anna, group.id, "ben"), Ok(()));
         assert_eq!(invites(&conn, ben).unwrap().len(), 1);
         assert!(invites(&conn, anna).unwrap().is_empty());
 
-        // Ablehnen hinterlässt keine Spur; Anna sieht nur die Mitglieder.
+        // Declining leaves no trace; Anna only sees the members.
         decline(&conn, ben, group.id).unwrap();
         decline(&conn, ben, group.id).unwrap();
         assert!(invites(&conn, ben).unwrap().is_empty());
@@ -385,13 +385,13 @@ mod tests {
             get(&conn, anna, group.id).unwrap().members,
             vec!["anna".to_string()]
         );
-        // Nach dem Ablehnen kann erneut eingeladen werden.
+        // After declining, the user can be invited again.
         invite(&conn, anna, group.id, "ben").unwrap();
         assert_eq!(invites(&conn, ben).unwrap().len(), 1);
     }
 
     #[test]
-    fn obergrenze_offener_einladungen() {
+    fn limit_of_open_invitations() {
         let conn = open_test();
         let ben = add(&conn, "ben");
         let anna = add(&conn, "anna");
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn verlassen_und_letztes_mitglied_loescht_alles() {
+    fn leaving_and_last_member_deletes_everything() {
         let mut conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
@@ -416,7 +416,7 @@ mod tests {
         accept(&conn, ben, group.id).unwrap();
         invite(&conn, anna, group.id, "carla").unwrap();
 
-        let folder = library::create_folder(&conn, ben, "Ordner", in_group(group.id)).unwrap();
+        let folder = library::create_folder(&conn, ben, "Folder", in_group(group.id)).unwrap();
         let bookmark = library::create_bookmark(
             &conn,
             ben,
@@ -425,14 +425,14 @@ mod tests {
             Place::folder(Some(folder.id)),
         )
         .unwrap();
-        // Ben markiert das Gruppen-Bookmark als Favorit.
+        // Ben marks the group bookmark as a favorite.
         let favorite = BookmarkUpdate {
             favorite: Some(true),
             ..Default::default()
         };
         library::update_bookmark(&conn, ben, bookmark.id, favorite).unwrap();
 
-        // Ben geht: Gruppe bleibt, Annas Sicht unverändert, Bens Favorit weg.
+        // Ben leaves: the group stays, Anna's view is unchanged, Ben's favorite is gone.
         let outcome = leave(&mut conn, ben, group.id).unwrap();
         assert_eq!(outcome, LeaveOutcome::default());
         assert!(library::load(&conn, ben).unwrap().bookmarks.is_empty());
@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(favorites, 0);
         assert_eq!(library::load(&conn, anna).unwrap().bookmarks.len(), 1);
 
-        // Anna geht als Letzte: alles weg, auch Carlas offene Einladung.
+        // Anna leaves last: everything is gone, including Carla's open invitation.
         let outcome = leave(&mut conn, anna, group.id).unwrap();
         assert!(outcome.group_deleted);
         assert_eq!(outcome.deleted_bookmarks, vec![bookmark.id]);

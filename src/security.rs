@@ -1,4 +1,4 @@
-//! Sicherheits-Header, CSRF-Schutz und Wartezeit nach Fehlversuchen.
+//! Security headers, CSRF protection and delays after failed attempts.
 
 use std::{
     collections::VecDeque,
@@ -18,7 +18,7 @@ const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-
     connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; \
     base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
-/// Setzt Sicherheits-Header für alle Antworten.
+/// Sets security headers on all responses.
 pub async fn headers(request: Request, next: Next) -> Response {
     let is_api = request.uri().path().starts_with("/api/");
     let mut response = next.run(request).await;
@@ -46,7 +46,7 @@ pub async fn headers(request: Request, next: Next) -> Response {
         HeaderValue::from_static("same-origin"),
     );
     if is_api {
-        // Bilder setzen ihr eigenes Caching, alles andere wird nicht gecacht.
+        // Images set their own caching, everything else is not cached.
         headers
             .entry(header::CACHE_CONTROL)
             .or_insert(HeaderValue::from_static("no-store"));
@@ -54,7 +54,7 @@ pub async fn headers(request: Request, next: Next) -> Response {
     response
 }
 
-/// CSRF-Schutz: Ändernde Anfragen müssen von derselben Herkunft kommen.
+/// CSRF protection: modifying requests must come from the same origin.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     if matches!(
         *request.method(),
@@ -71,11 +71,11 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         next.run(request).await
     } else {
         tracing::warn!(
-            "Anfrage abgewiesen: Herkunft {:?} passt nicht zu Host {:?}",
+            "Request rejected: origin {:?} does not match host {:?}",
             origin,
             host
         );
-        ApiError::new(StatusCode::FORBIDDEN, "Ungültige Herkunft der Anfrage").into_response()
+        ApiError::new(StatusCode::FORBIDDEN, "Invalid request origin").into_response()
     }
 }
 
@@ -99,7 +99,7 @@ fn origin_matches(origin: Option<&str>, host: Option<&str>) -> bool {
         .is_some_and(|authority| authority.eq_ignore_ascii_case(host))
 }
 
-/// Kam die Anfrage per HTTPS? Nur hinter einem vertrauenswürdigen Proxy erkennbar.
+/// Did the request come via HTTPS? Only detectable behind a trusted proxy.
 pub fn is_https(headers: &HeaderMap, trust_proxy: bool) -> bool {
     trust_proxy
         && headers
@@ -109,9 +109,9 @@ pub fn is_https(headers: &HeaderMap, trust_proxy: bool) -> bool {
             .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
 }
 
-/// Optionale Liste erlaubter Hostnamen (`ALLOWED_HOSTS`). Schützt vor
-/// DNS-Rebinding: Eine fremde Domain, die auf SEBO im Heimnetz zeigt,
-/// wird abgewiesen. `/healthz` bleibt immer erreichbar (Docker-Healthcheck).
+/// Optional list of allowed host names (`ALLOWED_HOSTS`). Protects against
+/// DNS rebinding: a foreign domain pointing to SEBO in the home network
+/// is rejected. `/healthz` always stays reachable (Docker health check).
 pub async fn allowed_host(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let allowed = &state.config.allowed_hosts;
     if allowed.is_empty() || request.uri().path() == "/healthz" {
@@ -121,12 +121,12 @@ pub async fn allowed_host(State(state): State<AppState>, request: Request, next:
     if host.is_some_and(|host| host_allowed(host, allowed)) {
         next.run(request).await
     } else {
-        tracing::warn!("Anfrage abgewiesen: Host {host:?} steht nicht in ALLOWED_HOSTS");
-        ApiError::new(StatusCode::MISDIRECTED_REQUEST, "Unbekannter Host").into_response()
+        tracing::warn!("Request rejected: host {host:?} is not in ALLOWED_HOSTS");
+        ApiError::new(StatusCode::MISDIRECTED_REQUEST, "Unknown host").into_response()
     }
 }
 
-/// Ein Eintrag passt auf den Host mit oder ohne Port.
+/// An entry matches the host with or without a port.
 fn host_allowed(host: &str, allowed: &[String]) -> bool {
     let host = host.to_ascii_lowercase();
     let without_port = strip_port(&host);
@@ -148,14 +148,12 @@ fn strip_port(host: &str) -> &str {
     }
 }
 
-/// Ansteigende Wartezeit nach fehlgeschlagenen Logins für einen
-/// Benutzernamen. Bewusst nicht pro IP: nicht durch gefälschte
-/// Proxy-Header zu umgehen.
+/// Increasing delay after failed logins for a username. Deliberately not
+/// per IP: cannot be bypassed with forged proxy headers.
 ///
-/// Zusätzlich werden Fehlversuche mit richtigem Passwort, aber falschem
-/// Code über 24 Stunden gezählt. Ein erfolgreicher Login setzt diese
-/// Zählung nicht zurück, damit jemand, der das Passwort kennt, den
-/// TOTP-Code nicht langsam durchprobieren kann.
+/// In addition, failed attempts with the right password but a wrong code
+/// are counted for 24 hours. A successful login does not reset this count,
+/// so someone who knows the password cannot slowly try out TOTP codes.
 #[derive(Debug, Default)]
 pub struct Throttle {
     failures: u32,
@@ -174,13 +172,13 @@ impl Throttle {
             .filter(|wait| !wait.is_zero())
     }
 
-    /// Falsches Passwort.
+    /// Wrong password.
     pub fn record_failure(&mut self, now: Instant) {
         self.failures = self.failures.saturating_add(1);
         self.update_block(now);
     }
 
-    /// Richtiges Passwort, falscher Code.
+    /// Right password, wrong code.
     pub fn record_code_failure(&mut self, now: Instant) {
         self.failures = self.failures.saturating_add(1);
         self.code_failures.push_back(now);
@@ -192,7 +190,7 @@ impl Throttle {
         self.blocked_until = None;
     }
 
-    /// Kann der Eintrag weg, ohne dass Wissen verloren geht?
+    /// Can the entry go without losing information?
     fn is_idle(&self, now: Instant) -> bool {
         self.failures == 0 && self.code_failures.is_empty() && self.wait_time(now).is_none()
     }
@@ -211,12 +209,12 @@ impl Throttle {
     }
 }
 
-/// Globale Wartezeit über alle Benutzernamen: bremst das Durchprobieren
-/// vieler Namen. Zählt Fehlversuche der letzten 15 Minuten, die ersten
-/// `GLOBAL_FREE` ohne Wartezeit, danach ansteigend bis `GLOBAL_MAX_DELAY`.
-/// Milder als die Wartezeit pro Name, damit ein Angreifer nicht alle
-/// Benutzer lange aussperren kann. Ein erfolgreicher Login setzt sie nicht
-/// zurück (sonst könnte ein Angreifer sie mit dem eigenen Konto leeren).
+/// Global delay across all usernames: slows down trying many names.
+/// Counts failed attempts in the last 15 minutes, the first
+/// `GLOBAL_FREE` without delay, then increasing up to `GLOBAL_MAX_DELAY`.
+/// Milder than the per-name delay so an attacker cannot lock out all
+/// users for long. A successful login does not reset it (otherwise an
+/// attacker could clear it with their own account).
 #[derive(Debug, Default)]
 pub struct GlobalThrottle {
     failures: VecDeque<Instant>,
@@ -253,13 +251,13 @@ impl GlobalThrottle {
     }
 }
 
-/// Höchstzahl gemerkter Benutzernamen. Darüber werden Einträge ohne
-/// Wartezeit und ohne Code-Fehlversuche verworfen.
+/// Maximum number of remembered usernames. Above that, entries without a
+/// delay and without code failures are dropped.
 const MAX_TRACKED_NAMES: usize = 10_000;
 
-/// Wartezeiten für Login und Bestätigungen im Konto: global und pro
-/// Benutzername. Auch für unbekannte Namen, damit das Verhalten nicht
-/// verrät, ob es einen Namen gibt.
+/// Delays for login and confirmations in the account: global and per
+/// username. Also for unknown names, so the behavior does not reveal
+/// whether a name exists.
 #[derive(Debug, Default)]
 pub struct LoginGuard {
     global: GlobalThrottle,
@@ -282,13 +280,13 @@ impl LoginGuard {
         self.names.entry(username.to_string()).or_default()
     }
 
-    /// Falsches Passwort oder unbekannter Name.
+    /// Wrong password or unknown name.
     pub fn record_failure(&mut self, username: &str, now: Instant) {
         self.global.record_failure(now);
         self.entry(username, now).record_failure(now);
     }
 
-    /// Richtiges Passwort, falscher Code.
+    /// Right password, wrong code.
     pub fn record_code_failure(&mut self, username: &str, now: Instant) {
         self.global.record_failure(now);
         self.entry(username, now).record_code_failure(now);
@@ -309,7 +307,7 @@ impl LoginGuard {
     }
 }
 
-/// Die ersten 3 Fehlversuche ohne Wartezeit, danach 2, 4, 8 … Sekunden bis `max`.
+/// The first 3 failed attempts without delay, then 2, 4, 8 … seconds up to `max`.
 fn delay_for(failures: u32, max: Duration) -> Duration {
     if failures <= 3 {
         return Duration::ZERO;
@@ -323,18 +321,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn code_fehlversuche_bleiben_nach_erfolg() {
+    fn code_failures_remain_after_success() {
         let now = Instant::now();
         let mut throttle = Throttle::default();
-        // Angreifer kennt das Passwort: 3 falsche Codes, dann ein echter Login.
+        // The attacker knows the password: 3 wrong codes, then a real login.
         for _ in 0..3 {
             throttle.record_code_failure(now);
         }
         throttle.record_success();
-        // Der nächste falsche Code führt trotzdem sofort zu einer Wartezeit.
+        // The next wrong code still causes a delay right away.
         throttle.record_code_failure(now);
         assert_eq!(throttle.wait_time(now), Some(Duration::from_secs(2)));
-        // Nach 24 Stunden zählen alte Fehlversuche nicht mehr.
+        // After 24 hours old failed attempts no longer count.
         let later = now + CODE_WINDOW + Duration::from_secs(1);
         throttle.record_success();
         throttle.record_code_failure(later);
@@ -342,21 +340,21 @@ mod tests {
     }
 
     #[test]
-    fn wartezeit_pro_benutzername() {
+    fn delay_per_username() {
         let now = Instant::now();
         let mut guard = LoginGuard::default();
         for _ in 0..4 {
             guard.record_failure("anna", now);
         }
         assert_eq!(guard.wait_time("anna", now), Some(Duration::from_secs(2)));
-        // Ein anderer Name ist nicht gesperrt (global erst nach mehr Fehlversuchen).
+        // Another name is not locked (globally only after more failures).
         assert_eq!(guard.wait_time("ben", now), None);
-        // Erfolg setzt nur den eigenen Namen zurück.
+        // Success only resets the own name.
         guard.record_success("anna", now);
         assert_eq!(guard.wait_time("anna", now), None);
         assert_eq!(guard.tracked(), 0);
 
-        // Code-Fehlversuche bleiben auch nach Erfolg 24 h gezählt.
+        // Code failures stay counted for 24 h even after success.
         for _ in 0..3 {
             guard.record_code_failure("ben", now);
         }
@@ -366,60 +364,60 @@ mod tests {
     }
 
     #[test]
-    fn globale_wartezeit_ueber_alle_namen() {
+    fn global_delay_across_all_names() {
         let now = Instant::now();
         let mut guard = LoginGuard::default();
-        // Viele Namen mit je einem Versuch: lange ohne Wartezeit, dann ansteigend.
+        // Many names with one attempt each: long without delay, then increasing.
         for i in 0..GLOBAL_FREE {
             guard.record_failure(&format!("name{i}"), now);
         }
-        assert_eq!(guard.wait_time("neu", now), None);
-        guard.record_failure("noch-einer", now);
-        assert_eq!(guard.wait_time("neu", now), Some(Duration::from_secs(2)));
+        assert_eq!(guard.wait_time("new", now), None);
+        guard.record_failure("one-more", now);
+        assert_eq!(guard.wait_time("new", now), Some(Duration::from_secs(2)));
         for i in 0..50 {
             guard.record_failure(&format!("x{i}"), now);
         }
-        assert_eq!(guard.wait_time("neu", now), Some(GLOBAL_MAX_DELAY));
-        // Ein erfolgreicher Login leert die globale Zählung nicht.
-        guard.record_success("neu", now);
-        assert_eq!(guard.wait_time("neu", now), Some(GLOBAL_MAX_DELAY));
-        // Nach dem Zeitfenster ist sie vorbei.
+        assert_eq!(guard.wait_time("new", now), Some(GLOBAL_MAX_DELAY));
+        // A successful login does not clear the global count.
+        guard.record_success("new", now);
+        assert_eq!(guard.wait_time("new", now), Some(GLOBAL_MAX_DELAY));
+        // After the time window it is over.
         let later = now + GLOBAL_WINDOW + Duration::from_secs(1);
-        assert_eq!(guard.wait_time("neu", later), None);
+        assert_eq!(guard.wait_time("new", later), None);
     }
 
     #[test]
-    fn gemerkte_namen_sind_begrenzt() {
+    fn remembered_names_are_limited() {
         let now = Instant::now();
         let mut guard = LoginGuard::default();
         for i in 0..MAX_TRACKED_NAMES + 100 {
             guard.record_failure(&format!("n{i}"), now);
         }
         assert!(guard.tracked() <= MAX_TRACKED_NAMES + 1);
-        // Namen mit Code-Fehlversuchen werden nie verworfen.
+        // Names with code failures are never dropped.
         let mut guard = LoginGuard::default();
-        guard.record_code_failure("ziel", now);
+        guard.record_code_failure("target", now);
         for i in 0..MAX_TRACKED_NAMES + 100 {
             guard.record_failure(&format!("n{i}"), now);
         }
-        assert!(guard.names.contains_key("ziel"));
+        assert!(guard.names.contains_key("target"));
     }
 
     #[test]
-    fn erlaubte_hosts() {
+    fn allowed_hosts() {
         let allowed = vec!["sebo.example.com".to_string(), "192.168.1.5".to_string()];
         assert!(host_allowed("sebo.example.com", &allowed));
         assert!(host_allowed("SEBO.example.com:443", &allowed));
         assert!(host_allowed("192.168.1.5:8080", &allowed));
-        assert!(!host_allowed("boese.example", &allowed));
-        assert!(!host_allowed("sebo.example.com.boese.example", &allowed));
+        assert!(!host_allowed("evil.example", &allowed));
+        assert!(!host_allowed("sebo.example.com.evil.example", &allowed));
         assert_eq!(strip_port("[::1]:8080"), "[::1]");
         assert_eq!(strip_port("[::1]"), "[::1]");
         assert_eq!(strip_port("host"), "host");
     }
 
     #[test]
-    fn wartezeit_steigt_an() {
+    fn delay_increases() {
         assert_eq!(delay_for(1, MAX_DELAY), Duration::ZERO);
         assert_eq!(delay_for(3, MAX_DELAY), Duration::ZERO);
         assert_eq!(delay_for(4, MAX_DELAY), Duration::from_secs(2));
@@ -440,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn herkunft_pruefen() {
+    fn check_origin() {
         assert!(origin_matches(
             Some("http://192.168.1.5:8080"),
             Some("192.168.1.5:8080")
@@ -450,7 +448,7 @@ mod tests {
             Some("sebo.example.com")
         ));
         assert!(!origin_matches(
-            Some("https://boese.example"),
+            Some("https://evil.example"),
             Some("sebo.example.com")
         ));
         assert!(!origin_matches(Some("null"), Some("sebo.example.com")));
@@ -458,12 +456,12 @@ mod tests {
     }
 
     #[test]
-    fn proxy_header_nur_mit_trust_proxy() {
+    fn proxy_headers_only_with_trust_proxy() {
         let mut headers = HeaderMap::new();
-        headers.insert(header::HOST, "intern:8080".parse().unwrap());
+        headers.insert(header::HOST, "internal:8080".parse().unwrap());
         headers.insert("x-forwarded-host", "sebo.example.com".parse().unwrap());
         headers.insert("x-forwarded-proto", "https".parse().unwrap());
-        assert_eq!(expected_host(&headers, false), Some("intern:8080"));
+        assert_eq!(expected_host(&headers, false), Some("internal:8080"));
         assert_eq!(expected_host(&headers, true), Some("sebo.example.com"));
         assert!(!is_https(&headers, false));
         assert!(is_https(&headers, true));

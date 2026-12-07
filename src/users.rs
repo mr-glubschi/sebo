@@ -1,4 +1,4 @@
-//! Benutzer: Namen, Anlegen, Ändern und Löschen.
+//! Users: names, creating, changing and deleting.
 
 use std::path::Path;
 
@@ -9,8 +9,8 @@ use crate::{db::now_secs, groups, library::remove_image_files, two_factor};
 
 pub const MIN_USERNAME: usize = 3;
 pub const MAX_USERNAME: usize = 32;
-/// Längste Eingabe für Passwörter (argon2 verarbeitet beliebig lange, aber
-/// sehr lange Eingaben kosten nur Zeit).
+/// Longest accepted password input (argon2 handles any length, but very
+/// long inputs only cost time).
 pub const MAX_PASSWORD_BYTES: usize = 1024;
 
 #[derive(Debug, PartialEq)]
@@ -25,8 +25,8 @@ impl std::fmt::Display for UserError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(message) | Self::Db(message) => write!(f, "{message}"),
-            Self::Taken => write!(f, "Dieser Benutzername ist schon vergeben"),
-            Self::NotFound => write!(f, "Benutzer nicht gefunden"),
+            Self::Taken => write!(f, "This username is already taken"),
+            Self::NotFound => write!(f, "User not found"),
         }
     }
 }
@@ -42,14 +42,14 @@ impl From<rusqlite::Error> for UserError {
     }
 }
 
-/// Bringt eine Eingabe in die einheitliche Form: ohne Leerzeichen am Rand,
-/// klein geschrieben. Für Login, Einladungen und die CLI.
+/// Brings input into the canonical form: no surrounding spaces, lowercase.
+/// For login, invitations and the CLI.
 pub fn normalize_username(input: &str) -> String {
     input.trim().to_lowercase()
 }
 
-/// Prüft einen Benutzernamen (nach `normalize_username`): nur `a-z`, `0-9`,
-/// `.`, `_`, `-`, 3 bis 32 Zeichen. Die Datenbank prüft dasselbe noch einmal.
+/// Validates a username (after `normalize_username`): only `a-z`, `0-9`,
+/// `.`, `_`, `-`, 3 to 32 characters. The database checks the same again.
 pub fn validate_username(input: &str) -> Result<String, UserError> {
     let name = normalize_username(input);
     let valid_chars = name
@@ -57,27 +57,27 @@ pub fn validate_username(input: &str) -> Result<String, UserError> {
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'));
     if !valid_chars {
         return Err(UserError::Invalid(
-            "Der Benutzername darf nur Kleinbuchstaben (a–z), Ziffern sowie . _ - enthalten".into(),
+            "The username may only contain lowercase letters (a–z), digits and . _ -".into(),
         ));
     }
     if !(MIN_USERNAME..=MAX_USERNAME).contains(&name.len()) {
         return Err(UserError::Invalid(format!(
-            "Der Benutzername muss {MIN_USERNAME} bis {MAX_USERNAME} Zeichen lang sein"
+            "The username must be {MIN_USERNAME} to {MAX_USERNAME} characters long"
         )));
     }
     Ok(name)
 }
 
-/// Prüft ein neues Passwort.
+/// Validates a new password.
 pub fn validate_password(password: &str) -> Result<(), UserError> {
     if password.chars().count() < crate::password::MIN_LENGTH {
         return Err(UserError::Invalid(format!(
-            "Das Passwort muss mindestens {} Zeichen lang sein",
+            "The password must be at least {} characters long",
             crate::password::MIN_LENGTH
         )));
     }
     if password.len() > MAX_PASSWORD_BYTES {
-        return Err(UserError::Invalid("Das Passwort ist zu lang".into()));
+        return Err(UserError::Invalid("The password is too long".into()));
     }
     Ok(())
 }
@@ -90,7 +90,7 @@ pub struct UserInfo {
     pub username: String,
 }
 
-/// Für den Login: ID und Passwort-Hash zum Benutzernamen.
+/// For login: ID and password hash for the username.
 pub fn find_login(conn: &Connection, username: &str) -> rusqlite::Result<Option<(i64, String)>> {
     conn.query_row(
         "SELECT id, password_hash FROM users WHERE username = ?1",
@@ -134,8 +134,8 @@ pub fn count(conn: &Connection) -> rusqlite::Result<i64> {
     conn.query_row("SELECT COUNT(*) FROM users", [], |row| row.get(0))
 }
 
-/// Legt einen Benutzer an. `confirmed = false`: Die 2FA-Einrichtung wird
-/// mit dem ersten Login abgeschlossen (`add-user`).
+/// Creates a user. `confirmed = false`: the 2FA setup is completed
+/// with the first login (`add-user`).
 pub fn create(
     conn: &Connection,
     username: &str,
@@ -164,7 +164,7 @@ pub fn rename(conn: &Connection, id: i64, username: &str) -> Result<UserInfo, Us
     get(conn, id)
 }
 
-/// Setzt ein neues Passwort (bereits gehasht).
+/// Sets a new password (already hashed).
 pub fn set_password_hash(conn: &Connection, id: i64, hash: &str) -> Result<(), UserError> {
     if conn.execute(
         "UPDATE users SET password_hash = ?2 WHERE id = ?1",
@@ -176,8 +176,8 @@ pub fn set_password_hash(conn: &Connection, id: i64, hash: &str) -> Result<(), U
     Ok(())
 }
 
-/// Übernimmt ein neues, bestätigtes TOTP-Geheimnis und erzeugt neue
-/// Wiederherstellungscodes.
+/// Takes over a new, confirmed TOTP secret and creates new
+/// recovery codes.
 pub fn replace_totp(
     conn: &Connection,
     id: i64,
@@ -194,9 +194,9 @@ pub fn replace_totp(
     Ok(two_factor::replace_recovery_codes(conn, id)?)
 }
 
-/// Löscht einen Benutzer mit allen eigenen Daten. Er verlässt alle Gruppen;
-/// Gruppen, deren letztes Mitglied er war, werden mitgelöscht. Gibt die IDs
-/// gelöschter Bookmarks zurück, damit deren Bilder entfernt werden können.
+/// Deletes a user with all their own data. They leave all groups;
+/// groups in which they were the last member are deleted too. Returns the
+/// IDs of deleted bookmarks so their images can be removed.
 pub fn delete(conn: &mut Connection, id: i64) -> Result<Vec<i64>, UserError> {
     let tx = conn.transaction()?;
     get(&tx, id)?;
@@ -213,13 +213,13 @@ pub fn delete(conn: &mut Connection, id: i64) -> Result<Vec<i64>, UserError> {
             groups::leave_in(&tx, id, group).map_err(|error| UserError::Db(error.to_string()))?;
         deleted.extend(outcome.deleted_bookmarks);
     }
-    // ON DELETE CASCADE: Ordner, Bookmarks, Sitzungen, Codes, Favoriten, Einladungen.
+    // ON DELETE CASCADE: folders, bookmarks, sessions, codes, favorites, invites.
     tx.execute("DELETE FROM users WHERE id = ?1", params![id])?;
     tx.commit()?;
     Ok(deleted)
 }
 
-/// Löscht einen Benutzer samt Bilddateien.
+/// Deletes a user including image files.
 pub fn delete_with_files(
     conn: &mut Connection,
     id: i64,
@@ -235,7 +235,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::db::open_test;
 
-    /// Legt einen Testbenutzer mit unbestätigter 2FA an (schneller Hash).
+    /// Creates a test user with unconfirmed 2FA (fast hash).
     pub(crate) fn add(conn: &Connection, name: &str) -> i64 {
         create(
             conn,
@@ -248,14 +248,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn benutzernamen_pruefen() {
+    fn validate_usernames() {
         assert_eq!(validate_username("  Yannick ").unwrap(), "yannick");
         assert_eq!(validate_username("a.b_c-1").unwrap(), "a.b_c-1");
         for bad in [
             "ab",
             "",
             &"a".repeat(33),
-            "mit leer",
+            "with space",
             "ümlaut",
             "аnna",
             "a/b",
@@ -268,9 +268,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn datenbank_erzwingt_kleinschreibung() {
+    fn database_enforces_lowercase() {
         let conn = open_test();
-        // Auch an der Prüfung vorbei nimmt die Datenbank nur gültige Namen.
+        // Even bypassing the check, the database only accepts valid names.
         for bad in ["Anna", "an na", "ab", "аnna", "a*b"] {
             let result = conn.execute(
                 "INSERT INTO users (username, password_hash, totp_secret, created_at)
@@ -288,20 +288,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn eindeutig_und_umbenennen() {
+    fn unique_and_rename() {
         let conn = open_test();
         let anna = add(&conn, "anna");
         assert_eq!(
             create(&conn, "ANNA", "x", "x", false),
             Err(UserError::Taken),
-            "gross geschrieben ist derselbe Name"
+            "uppercase is the same name"
         );
         let ben = add(&conn, "ben");
         assert_eq!(rename(&conn, ben, "Anna"), Err(UserError::Taken));
         assert_eq!(
             rename(&conn, ben, "x"),
             Err(UserError::Invalid(
-                "Der Benutzername muss 3 bis 32 Zeichen lang sein".into()
+                "The username must be 3 to 32 characters long".into()
             ))
         );
         assert_eq!(
@@ -311,18 +311,18 @@ pub(crate) mod tests {
         assert_eq!(find_id(&conn, "BENJAMIN").unwrap(), Some(ben));
         assert_eq!(find_id(&conn, "ben").unwrap(), None);
         assert_eq!(get(&conn, anna).unwrap().username, "anna");
-        assert_eq!(rename(&conn, 999, "neu"), Err(UserError::NotFound));
+        assert_eq!(rename(&conn, 999, "new"), Err(UserError::NotFound));
     }
 
     #[test]
-    fn passwoerter_pruefen() {
-        assert!(validate_password("kurz").is_err());
+    fn validate_passwords() {
+        assert!(validate_password("short").is_err());
         assert!(validate_password(&"x".repeat(12)).is_ok());
         assert!(validate_password(&"x".repeat(MAX_PASSWORD_BYTES + 1)).is_err());
     }
 
     #[test]
-    fn benutzer_loeschen() {
+    fn deleting_a_user() {
         let mut conn = open_test();
         let anna = add(&conn, "anna");
         let ben = add(&conn, "ben");
@@ -335,15 +335,15 @@ pub(crate) mod tests {
         )
         .unwrap();
         crate::session::create(&conn, anna).unwrap();
-        // Gruppe nur mit Anna wird mitgelöscht, gemeinsame Gruppe bleibt.
-        let alone = groups::create(&conn, anna, "Allein").unwrap();
-        let shared = groups::create(&conn, anna, "Gemeinsam").unwrap();
+        // A group with only Anna is deleted, the shared group remains.
+        let alone = groups::create(&conn, anna, "Alone").unwrap();
+        let shared = groups::create(&conn, anna, "Shared").unwrap();
         groups::invite(&conn, anna, shared.id, "ben").unwrap();
         groups::accept(&conn, ben, shared.id).unwrap();
         let in_alone = crate::library::create_bookmark(
             &conn,
             anna,
-            "https://allein.example",
+            "https://alone.example",
             None,
             crate::library::Place {
                 folder_id: None,
@@ -354,7 +354,7 @@ pub(crate) mod tests {
         let in_shared = crate::library::create_bookmark(
             &conn,
             anna,
-            "https://gemeinsam.example",
+            "https://shared.example",
             None,
             crate::library::Place {
                 folder_id: None,
@@ -376,7 +376,7 @@ pub(crate) mod tests {
             )),
             0
         );
-        // Ben sieht die gemeinsame Gruppe mit ihrem Inhalt weiterhin.
+        // Ben still sees the shared group with its content.
         let library = crate::library::load(&conn, ben).unwrap();
         assert_eq!(library.groups.len(), 1);
         assert_eq!(library.groups[0].members, vec!["ben".to_string()]);

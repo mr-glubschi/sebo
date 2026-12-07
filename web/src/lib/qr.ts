@@ -1,8 +1,8 @@
 import type { QrMatrix } from "./bindings/QrMatrix";
 
 /**
- * SVG-Pfad aus dem QR-Raster des Servers: ein Quadrat je dunklem Modul,
- * benachbarte Module einer Zeile zusammengefasst. Nur Zahlen, kein fremder Text.
+ * SVG path from the server's QR grid: one square per dark module,
+ * adjacent modules of a row merged. Only numbers, no foreign text.
  */
 export function qrPath(qr: QrMatrix): string {
   const size = Math.floor(qr.size);

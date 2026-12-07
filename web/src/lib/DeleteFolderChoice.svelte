@@ -6,10 +6,10 @@
   interface Props {
     tree: Tree;
     bookmarks: Bookmark[];
-    /** Zu löschende Ordner. */
+    /** Folders to delete. */
     ids: number[];
     contents: DeleteContents;
-    /** Ob die Ordner etwas enthalten (dann braucht es eine Wahl). */
+    /** Whether the folders contain anything (then a choice is needed). */
     empty?: boolean;
   }
 
@@ -38,21 +38,21 @@
 {#if content.folders > 0 || content.bookmarks > 0}
   <div class="choice-group">
     <p>
-      {ids.length === 1 ? "Der Ordner enthält" : "Die Ordner enthalten"}
+      {ids.length === 1 ? "The folder contains" : "The folders contain"}
       {[
         content.bookmarks > 0 ? plural(content.bookmarks, "Bookmark", "Bookmarks") : "",
-        content.folders > 0 ? plural(content.folders, "Unterordner", "Unterordner") : "",
+        content.folders > 0 ? plural(content.folders, "subfolder", "subfolders") : "",
       ]
         .filter(Boolean)
-        .join(" und ")}.
+        .join(" and ")}.
     </p>
     <label class="choice">
       <input type="radio" bind:group={contents} value="move" />
-      Inhalt eine Ebene nach oben verschieben
+      Move the content up one level
     </label>
     <label class="choice">
       <input type="radio" bind:group={contents} value="delete" />
-      Inhalt mitlöschen
+      Delete the content too
     </label>
   </div>
 {/if}

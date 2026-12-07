@@ -12,13 +12,13 @@
     depth: number;
     route: Route;
     counts: Map<number, number>;
-    /** Zugeklappte Ordner. */
+    /** Collapsed folders. */
     collapsed: Set<number>;
     ontoggle: (id: number) => void;
     onnavigate: (route: Route, event: MouseEvent) => void;
-    /** Kontextmenü: Rechtsklick oder ⋯-Knopf (dann mit `trigger`). */
+    /** Context menu: right-click or the ⋯ button (then with `trigger`). */
     onmenu: (folder: Folder, event: MouseEvent, trigger?: HTMLElement) => void;
-    /** Auswahlmodus: Klick wählt aus, statt den Ordner zu öffnen. */
+    /** Selection mode: a click selects instead of opening the folder. */
     selecting: boolean;
     selected: ReadonlySet<number>;
     onselect: (id: number) => void;
@@ -63,7 +63,7 @@
     {@const open = hasChildren && !collapsed.has(folder.id)}
     {@const isSelected = selecting && selected.has(folder.id)}
     <li>
-      <!-- Rechtsklick ist nur eine Abkürzung, per Tastatur geht es über den ⋯-Knopf. -->
+      <!-- Right-click is only a shortcut, with the keyboard use the ⋯ button. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="row"
@@ -90,7 +90,7 @@
             type="button"
             class="toggle icon"
             class:open
-            aria-label={open ? `${folder.name} zuklappen` : `${folder.name} aufklappen`}
+            aria-label={open ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
             aria-expanded={open}
             onclick={() => ontoggle(folder.id)}
           >
@@ -119,7 +119,7 @@
           <button
             type="button"
             class="edit icon"
-            aria-label="Aktionen für Ordner „{folder.name}“"
+            aria-label="Actions for folder “{folder.name}”"
             aria-haspopup="menu"
             onclick={(event) => onmenu(folder, event, event.currentTarget)}
           >
@@ -163,7 +163,7 @@
     user-select: none;
   }
 
-  /* Einfügemarke beim Sortieren */
+  /* Insertion mark while sorting */
   .row.drop-before {
     box-shadow: inset 0 2px 0 var(--accent);
   }
@@ -223,7 +223,7 @@
     transition: transform 0.15s;
   }
 
-  /* Am Handy größere Ziele */
+  /* Larger targets on phones */
   @media (pointer: coarse) {
     .toggle {
       width: 2.25rem;

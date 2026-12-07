@@ -65,7 +65,7 @@
   interface Props {
     username: string;
     onlogout: () => void;
-    /** Benutzername geändert oder Konto gelöscht: Status neu laden. */
+    /** Username changed or account deleted: reload the status. */
     onaccountchanged: () => void;
   }
 
@@ -76,7 +76,7 @@
     | { kind: "edit"; bookmark: Bookmark }
     | { kind: "newFolder"; parent: Place }
     | { kind: "editFolder"; folder: Folder }
-    /** `bulk`: aus der Mehrfachauswahl, danach wird sie beendet. */
+    /** `bulk`: from the multi-selection, which ends afterwards. */
     | { kind: "move"; target: "bookmark" | "folder"; ids: number[]; bulk: boolean }
     | { kind: "deleteBookmarks"; ids: number[]; bulk: boolean }
     | { kind: "deleteFolders"; ids: number[]; bulk: boolean }
@@ -87,7 +87,7 @@
     | { kind: "leaveGroup"; group: GroupInfo }
     | { kind: "account" };
 
-  // Über „Teilen“ (Android) geöffnet: Link in den Dialog übernehmen.
+  // Opened via “Share” (Android): put the link into the dialog.
   const shared = readShare();
 
   let library = $state<Library | null>(null);
@@ -95,8 +95,8 @@
   let route = $state<Route>(parseRoute(location.pathname));
   let view = $state<ViewMode>(loadPref("view", VIEW_MODES, "cards"));
   let sort = $state<SortMode>(loadPref("sort", SORT_MODES, "new"));
-  /** Nach Ordnern gruppieren (Abschnitte in Baumreihenfolge, Unsortiert zuletzt). */
-  /** Für die mitlaufenden Abschnittsüberschriften unter der Werkzeugleiste. */
+  /** Group by folder (sections in tree order, unsorted last). */
+  /** For the sticky section headings below the toolbar. */
   let toolbarHeight = $state(0);
   let grouped = $state(loadPref("grouped", ["on", "off"], "off") === "on");
   let menuOpen = $state(false);
@@ -104,15 +104,15 @@
     shared?.url ? { kind: "add", url: shared.url, title: shared.title } : null,
   );
   if (shared && !shared.url) {
-    queueMicrotask(() => toasts.show("Im geteilten Inhalt wurde kein Link gefunden.", true));
+    queueMicrotask(() => toasts.show("No link was found in the shared content.", true));
   }
-  // Unbekannte Adresse (z. B. /irgendwas): auf die passende Adresse korrigieren.
+  // Unknown address (e.g. /something): correct it to the matching address.
   if (!shared && routePath(parseRoute(location.pathname)) !== location.pathname) {
     history.replaceState(null, "", routePath(parseRoute(location.pathname)));
   }
   let query = $state("");
   let searchInput = $state<HTMLInputElement>();
-  /** Gerade wird ein Link von außen über die Seite gezogen. */
+  /** A link from outside is currently being dragged over the page. */
   let external = $state(false);
 
   const tree = $derived(buildTree(library?.folders ?? [], library?.groups ?? []));
@@ -127,7 +127,7 @@
   const favoritesCount = $derived(bookmarks.filter((b) => b.favorite).length);
 
   const current = $derived(route.kind === "folder" ? tree.byId.get(route.id) : undefined);
-  /** Gruppe der aktuellen Ansicht (Gruppenordner oder Unsortiert einer Gruppe). */
+  /** Group of the current view (group folder or a group's unsorted). */
   const currentGroup = $derived(
     route.kind === "group"
       ? tree.groupById.get(route.id)
@@ -140,22 +140,22 @@
   );
   const heading = $derived(
     searching
-      ? "Suche"
+      ? "Search"
       : route.kind === "favorites"
-        ? "Favoriten"
+        ? "Favorites"
         : route.kind === "all"
-          ? "Alle Bookmarks"
+          ? "All bookmarks"
           : route.kind === "unsorted" || route.kind === "group"
-            ? "Unsortiert"
+            ? "Unsorted"
             : (current?.name ?? ""),
   );
   const subfolders = $derived(
     current && !searching ? (tree.children.get(current.id) ?? []) : [],
   );
-  // In „Unsortiert“ gibt es nur einen Abschnitt, dort nicht gruppieren.
+  // “Unsorted” has only one section, so don't group there.
   const unsortedRoute = $derived(route.kind === "unsorted" || route.kind === "group");
   const isGrouped = $derived(grouped && (searching || !unsortedRoute));
-  // Gruppiert zeigt ein Ordner auch den Inhalt seiner Unterordner.
+  // When grouped, a folder also shows the contents of its subfolders.
   const scope = $derived(
     isGrouped && route.kind === "folder" && !searching ? subtree(tree, route.id) : null,
   );
@@ -184,13 +184,13 @@
       ? groupByFolder(flat, tree, route.kind === "folder" && !searching ? route.id : null)
       : null,
   );
-  /** Angezeigte Reihenfolge (auch für Bereichsauswahl und „Alle“). */
+  /** Displayed order (also for range selection and “All”). */
   const visible = $derived(groupedView?.ordered ?? flat);
   const highlights = $derived(
     searching ? new Map<number, Part[]>(hits.map((hit) => [hit.bookmark.id, hit.title])) : undefined,
   );
   const showFolders = $derived(searching || route.kind === "all" || route.kind === "favorites");
-  /** Ort der aktuellen Ansicht, Vorauswahl für Neues. */
+  /** Place of the current view, preselection for new items. */
   const currentPlace = $derived<Place>(
     route.kind === "folder"
       ? folderPlace(tree, route.id)
@@ -199,10 +199,10 @@
         : PERSONAL,
   );
 
-  /** Ort eines Bookmarks für die Listenansicht, mit Gruppenname. */
+  /** Place of a bookmark for the list view, with the group name. */
   function bookmarkLocation(bookmark: Bookmark): string {
     const group = bookmark.group_id === null ? undefined : tree.groupById.get(bookmark.group_id);
-    if (bookmark.folder_id === null) return placeName(tree, bookmarkPlace(bookmark), "Unsortiert");
+    if (bookmark.folder_id === null) return placeName(tree, bookmarkPlace(bookmark), "Unsorted");
     const name = tree.byId.get(bookmark.folder_id)?.name ?? "?";
     return group ? `${group.name} › ${name}` : name;
   }
@@ -212,7 +212,7 @@
     document.title = heading ? `${prefix}${heading} – SEBO` : "SEBO";
   });
 
-  /** ETag des angezeigten Stands; nur beim Nachfragen mitgeschickt. */
+  /** ETag of the displayed state; only sent when polling. */
   let etag: string | undefined;
 
   async function reload(onlyIfChanged = false) {
@@ -228,8 +228,8 @@
     }
   }
 
-  // Solange Titel und Bilder im Hintergrund geladen werden, regelmäßig nachsehen:
-  // anfangs schnell, dann seltener (große Importe dauern), nicht im Hintergrund-Tab.
+  // While titles and images load in the background, check regularly:
+  // quickly at first, then less often (large imports take time), not in a background tab.
   let polls = 0;
   let visibleTab = $state(document.visibilityState === "visible");
   $effect(() => {
@@ -246,7 +246,7 @@
     return () => clearTimeout(timer);
   });
 
-  // Gelöschter oder unbekannter Ordner bzw. Gruppe in der Adresse: zur Übersicht.
+  // Deleted or unknown folder or group in the address: go to the overview.
   $effect(() => {
     if (library && route.kind === "folder" && !current) navigate({ kind: "all" }, true);
     if (library && route.kind === "group" && !tree.groupById.has(route.id)) {
@@ -286,7 +286,7 @@
     }
   }
 
-  /** Neuer Ordner: im aktuellen Ordner, wenn er im gewünschten Bereich liegt. */
+  /** New folder: in the current folder if it is in the requested space. */
   function newFolder(groupId: number | null) {
     const parent =
       current && current.group_id === groupId ? folderPlace(tree, current.id) : spacePlace(groupId);
@@ -309,18 +309,18 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    // Escape beendet zuerst die Auswahl (Menü und Dialoge fangen es selbst ab).
+    // Escape ends the selection first (menu and dialogs handle it themselves).
     if (event.key === "Escape" && selection.kind && !dialog && !menu.open) {
       selection.clear();
       return;
     }
     if (event.key === "Escape" && menuOpen) {
       menuOpen = false;
-      // Fokus zurück auf den Menü-Knopf statt ins Leere.
-      // Erst nach dem Aktualisieren: Vorher ist der Inhalt noch inert.
+      // Focus back on the menu button instead of nowhere.
+      // Only after the update: before that the content is still inert.
       tick().then(() => document.querySelector<HTMLElement>("button.menu")?.focus());
     }
-    // „/“ springt in die Suche
+    // “/” jumps to the search
     const typing = (event.target as Element).closest("input, textarea, select, [contenteditable]");
     if (event.key === "/" && !typing && !dialog && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
@@ -333,17 +333,17 @@
       query = "";
       searchInput?.blur();
     } else if (event.key === "Enter" && visible[0]) {
-      // Ersten Treffer öffnen
+      // Open the first hit
       window.open(visible[0].url, "_blank", "noopener,noreferrer");
     }
   }
 
-  // ---- Verschieben per Ziehen ----
+  // ---- Moving by dragging ----
 
   let menuOpenedByDrag = $state(false);
 
   drag.onstart = () => {
-    // Am Handy liegen die Ordner im Menü: beim Ziehen aufklappen.
+    // On phones the folders are in the menu: open it while dragging.
     if (!menuOpen && matchMedia("(max-width: 800px)").matches) {
       menuOpen = true;
       menuOpenedByDrag = true;
@@ -361,14 +361,14 @@
     move(item, target);
   };
 
-  /** Gezogene Bookmarks: alle ausgewählten, wenn eines davon gezogen wird. */
+  /** Dragged bookmarks: all selected ones if one of them is dragged. */
   function draggedIds(item: DragItem): number[] {
     return selection.is("bookmark") && selection.ids.has(item.id) ? [...selection.ids] : [item.id];
   }
 
   /**
-   * Ort für ein Ablageziel. „Unsortiert“ und „oberste Ebene“ bedeuten für
-   * Ordner dasselbe, eine Gruppe ihr Unsortiert bzw. ihre oberste Ebene.
+   * Place for a drop target. “Unsorted” and “top level” mean the same for
+   * folders, a group means its unsorted or its top level.
    */
   function dropPlace(target: DropTarget): Place | undefined {
     if (target === "unsorted" || target === "root") return PERSONAL;
@@ -388,7 +388,7 @@
         if (target === "root") return;
         const place = dropPlace(target);
         if (!place) return;
-        const label = ids.length === 1 ? `„${item.label}“` : `${ids.length} Bookmarks`;
+        const label = ids.length === 1 ? `“${item.label}”` : `${ids.length} bookmarks`;
         if (ids.length === 1) {
           const bookmark = bookmarks.find((b) => b.id === item.id);
           if (!bookmark || samePlace(bookmarkPlace(bookmark), place)) return;
@@ -397,7 +397,7 @@
           await api.bulkBookmarks(ids, { action: "move", place });
           selection.clear();
         }
-        toasts.show(`${label} → ${placeName(tree, place, "Unsortiert")}`);
+        toasts.show(`${label} → ${placeName(tree, place, "Unsorted")}`);
       } else {
         if (target === "favorites") return;
         if (typeof target === "object" && "place" in target) {
@@ -406,15 +406,15 @@
         }
         const parent = dropPlace(target);
         const folder = tree.byId.get(item.id);
-        // Auf sich selbst oder an die alte Stelle gezogen: nichts zu tun.
+        // Dragged onto itself or to its old spot: nothing to do.
         if (!parent || !folder || samePlace(parentPlace(tree, folder), parent)) return;
         if (parent.folder_id === item.id) return;
         if (parent.folder_id !== null && subtree(tree, item.id).has(parent.folder_id)) {
-          toasts.show("Ein Ordner kann nicht in sich selbst liegen.", true);
+          toasts.show("A folder cannot be inside itself.", true);
           return;
         }
         await api.updateFolder(item.id, { parent });
-        toasts.show(`Ordner „${item.label}“ → ${placeName(tree, parent, "oberste Ebene")}`);
+        toasts.show(`Folder “${item.label}” → ${placeName(tree, parent, "top level")}`);
       }
     } catch (e) {
       toasts.show(errorText(e), true);
@@ -422,7 +422,7 @@
     await reload();
   }
 
-  /** Ordner vor oder hinter einen anderen ziehen (auch in eine andere Ebene). */
+  /** Drag a folder before or after another one (also into another level). */
   async function placeFolder(
     item: DragItem & { kind: "folder" },
     target: { place: "before" | "after"; id: number },
@@ -432,7 +432,7 @@
     if (!folder || !ref || ref.id === folder.id) return;
     const parent = parentPlace(tree, ref);
     if (parent.folder_id !== null && subtree(tree, item.id).has(parent.folder_id)) {
-      toasts.show("Ein Ordner kann nicht in sich selbst liegen.", true);
+      toasts.show("A folder cannot be inside itself.", true);
       return;
     }
     const level = parent.folder_id ?? rootKey(parent.group_id);
@@ -443,74 +443,74 @@
     try {
       await api.orderFolders(parent, ids);
       if (!samePlace(parentPlace(tree, folder), parent))
-        toasts.show(`Ordner „${item.label}“ → ${placeName(tree, parent, "oberste Ebene")}`);
+        toasts.show(`Folder “${item.label}” → ${placeName(tree, parent, "top level")}`);
     } catch (e) {
       toasts.show(errorText(e), true);
     }
     await reload();
   }
 
-  // ---- Favoriten, Kontextmenüs, Mehrfachauswahl ----
+  // ---- Favorites, context menus, multi-selection ----
 
   async function setFavorite(ids: number[], favorite: boolean) {
     try {
       const [only] = ids;
       if (ids.length === 1 && only !== undefined) await api.updateBookmark(only, { favorite });
       else await api.bulkBookmarks(ids, { action: favorite ? "favorite" : "unfavorite" });
-      const what = ids.length === 1 ? "Bookmark" : `${ids.length} Bookmarks`;
-      toasts.show(favorite ? `${what} als Favorit markiert` : `${what} aus Favoriten entfernt`);
+      const what = ids.length === 1 ? "Bookmark" : `${ids.length} bookmarks`;
+      toasts.show(favorite ? `${what} marked as favorite` : `${what} removed from favorites`);
     } catch (e) {
       toasts.show(errorText(e), true);
     }
     await reload();
   }
 
-  // Zwischenablage gibt es nur über HTTPS oder localhost.
+  // The clipboard is only available over HTTPS or localhost.
   const canCopy = typeof navigator.clipboard?.writeText === "function";
 
   async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
-      toasts.show("Link kopiert");
+      toasts.show("Link copied");
     } catch {
-      toasts.show("Kein Zugriff auf die Zwischenablage.", true);
+      toasts.show("No access to the clipboard.", true);
     }
   }
 
   function bookmarkMenu(bookmark: Bookmark, event: MouseEvent, trigger?: HTMLElement) {
     const items: MenuItem[] = [
       {
-        label: "In neuem Tab öffnen",
+        label: "Open in new tab",
         icon: "external",
-        // URL ist vom Server geprüft (nur http/https).
+        // The URL was checked by the server (http/https only).
         action: () => window.open(bookmark.url, "_blank", "noopener,noreferrer"),
       },
-      { label: "Bearbeiten", icon: "edit", action: () => (dialog = { kind: "edit", bookmark }) },
+      { label: "Edit", icon: "edit", action: () => (dialog = { kind: "edit", bookmark }) },
       {
-        label: bookmark.favorite ? "Favorit entfernen" : "Als Favorit",
+        label: bookmark.favorite ? "Remove favorite" : "Mark as favorite",
         icon: "star",
         filled: bookmark.favorite,
         action: () => setFavorite([bookmark.id], !bookmark.favorite),
       },
       {
-        label: "Verschieben nach …",
+        label: "Move to …",
         icon: "move",
         action: () =>
           (dialog = { kind: "move", target: "bookmark", ids: [bookmark.id], bulk: false }),
       },
     ];
     if (canCopy) {
-      items.push({ label: "Link kopieren", icon: "copy", action: () => copyLink(bookmark.url) });
+      items.push({ label: "Copy link", icon: "copy", action: () => copyLink(bookmark.url) });
     }
     if (!selection.is("bookmark")) {
       items.push({
-        label: "Auswählen",
+        label: "Select",
         icon: "select",
         action: () => selection.start("bookmark", bookmark.id),
       });
     }
     items.push({
-      label: "Löschen",
+      label: "Delete",
       icon: "trash",
       danger: true,
       action: () => (dialog = { kind: "deleteBookmarks", ids: [bookmark.id], bulk: false }),
@@ -522,37 +522,37 @@
     const items: MenuItem[] = [];
     if (!(route.kind === "folder" && route.id === folder.id)) {
       items.push({
-        label: "Öffnen",
+        label: "Open",
         icon: "folder",
         action: () => navigate({ kind: "folder", id: folder.id }),
       });
     }
     items.push(
       {
-        label: "Neuer Unterordner",
+        label: "New subfolder",
         icon: "folderPlus",
         action: () => (dialog = { kind: "newFolder", parent: folderPlace(tree, folder.id) }),
       },
-      { label: "Bearbeiten", icon: "edit", action: () => (dialog = { kind: "editFolder", folder }) },
+      { label: "Edit", icon: "edit", action: () => (dialog = { kind: "editFolder", folder }) },
       {
-        label: "Verschieben nach …",
+        label: "Move to …",
         icon: "move",
         action: () => (dialog = { kind: "move", target: "folder", ids: [folder.id], bulk: false }),
       },
     );
     if (!selection.is("folder")) {
       items.push({
-        label: "Auswählen",
+        label: "Select",
         icon: "select",
         action: () => {
           selection.start("folder", folder.id);
-          // Am Handy liegen die Ordner im Menü: offen lassen bzw. öffnen.
+          // On phones the folders are in the menu: keep it open or open it.
           if (matchMedia("(max-width: 800px)").matches) menuOpen = true;
         },
       });
     }
     items.push({
-      label: "Löschen",
+      label: "Delete",
       icon: "trash",
       danger: true,
       action: () => (dialog = { kind: "deleteFolders", ids: [folder.id], bulk: false }),
@@ -560,23 +560,23 @@
     menu.show(event, items, trigger);
   }
 
-  // ---- Gruppen ----
+  // ---- Groups ----
 
   function groupMenu(group: GroupInfo, event: MouseEvent, trigger?: HTMLElement) {
     const items: MenuItem[] = [];
     if (!(route.kind === "group" && route.id === group.id)) {
       items.push({
-        label: "Unsortiert öffnen",
+        label: "Open unsorted",
         icon: "inbox",
         action: () => navigate({ kind: "group", id: group.id }),
       });
     }
     items.push(
-      { label: "Neuer Ordner", icon: "folderPlus", action: () => newFolder(group.id) },
-      { label: "Einladen …", icon: "users", action: () => (dialog = { kind: "invite", group }) },
-      { label: "Umbenennen", icon: "edit", action: () => (dialog = { kind: "renameGroup", group }) },
+      { label: "New folder", icon: "folderPlus", action: () => newFolder(group.id) },
+      { label: "Invite …", icon: "users", action: () => (dialog = { kind: "invite", group }) },
+      { label: "Rename", icon: "edit", action: () => (dialog = { kind: "renameGroup", group }) },
       {
-        label: "Gruppe verlassen",
+        label: "Leave group",
         icon: "logout",
         danger: true,
         action: () => (dialog = { kind: "leaveGroup", group }),
@@ -587,8 +587,8 @@
 
   function leaveMessage(group: GroupInfo): string {
     return group.members.length <= 1
-      ? "Du bist das letzte Mitglied. Die Gruppe und alle ihre Ordner und Links werden endgültig gelöscht."
-      : `Du verlässt „${group.name}“ und siehst ihre Ordner und Links danach nicht mehr. Die anderen Mitglieder behalten sie. Zurück kommst du nur mit einer neuen Einladung.`;
+      ? "You are the last member. The group and all its folders and links will be permanently deleted."
+      : `You leave “${group.name}” and will no longer see its folders and links. The other members keep them. You can only come back with a new invitation.`;
   }
 
   async function leaveGroup(group: GroupInfo): Promise<boolean> {
@@ -596,8 +596,8 @@
       const result = await api.leaveGroup(group.id);
       toasts.show(
         result.group_deleted
-          ? `Gruppe „${group.name}“ gelöscht`
-          : `Du hast „${group.name}“ verlassen`,
+          ? `Group “${group.name}” deleted`
+          : `You left “${group.name}”`,
       );
       if (currentGroup?.id === group.id) navigate({ kind: "all" }, true);
       await reload();
@@ -613,10 +613,10 @@
     try {
       if (accept) {
         const group = await api.acceptInvite(invite.group_id);
-        toasts.show(`Du bist jetzt Mitglied von „${group.name}“`);
+        toasts.show(`You are now a member of “${group.name}”`);
       } else {
         await api.declineInvite(invite.group_id);
-        toasts.show(`Einladung in „${invite.group_name}“ abgelehnt`);
+        toasts.show(`Invitation to “${invite.group_name}” declined`);
       }
     } catch (e) {
       toasts.show(errorText(e), true);
@@ -632,7 +632,7 @@
     else dialog = { kind: "deleteFolders", ids, bulk: true };
   }
 
-  /** Klick im Auswahlmodus; mit Umschalt der ganze Bereich seit dem letzten Klick. */
+  /** Click in selection mode; with Shift the whole range since the last click. */
   function selectBookmark(bookmark: Bookmark, event: MouseEvent) {
     const anchor = selection.anchor;
     if (event.shiftKey && anchor !== null) {
@@ -659,7 +659,7 @@
     selectedBookmarks.length > 0 && selectedBookmarks.every((b) => b.favorite),
   );
 
-  // Ordner, Suche oder Sortierung gewechselt: Auswahl der Bookmarks beenden.
+  // Folder, search or sorting changed: end the bookmark selection.
   $effect(() => {
     void routePath(route);
     void query;
@@ -668,7 +668,7 @@
     });
   });
 
-  // Nach dem Neuladen: nicht mehr vorhandene Einträge aus der Auswahl nehmen.
+  // After reloading: remove entries that no longer exist from the selection.
   $effect(() => {
     if (!library) return;
     const ids = new Set(
@@ -679,7 +679,7 @@
     untrack(() => selection.keep((id) => ids.has(id)));
   });
 
-  // Unten liegt die Aktionsleiste: Hinweise darüber anzeigen.
+  // The action bar is at the bottom: show notices above it.
   $effect(() => {
     document.documentElement.classList.toggle("has-selectbar", selectingBookmarks);
   });
@@ -689,7 +689,7 @@
       const [only] = ids;
       if (ids.length === 1 && only !== undefined) await api.deleteBookmark(only);
       else await api.bulkBookmarks(ids, { action: "delete" });
-      toasts.show(ids.length === 1 ? "Bookmark gelöscht" : `${ids.length} Bookmarks gelöscht`);
+      toasts.show(ids.length === 1 ? "Bookmark deleted" : `${ids.length} bookmarks deleted`);
       if (bulk) selection.clear();
       await reload();
       return true;
@@ -706,12 +706,12 @@
   }
 
   function deleteMessage(ids: number[]): string {
-    if (ids.length > 1) return `${ids.length} Bookmarks werden gelöscht.`;
+    if (ids.length > 1) return `${ids.length} bookmarks will be deleted.`;
     const bookmark = bookmarks.find((b) => b.id === ids[0]);
-    return `„${bookmark?.title ?? "Bookmark"}“ wird gelöscht.`;
+    return `“${bookmark?.title ?? "Bookmark"}” will be deleted.`;
   }
 
-  // ---- Links von außen hineinziehen ----
+  // ---- Dragging in links from outside ----
 
   let externalTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -726,7 +726,7 @@
     if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     external = true;
     drag.target = targetAt(event.clientX, event.clientY);
-    // Kein zuverlässiges „dragleave“ für das Fenster: Zeitgeber statt dessen.
+    // No reliable “dragleave” for the window: use a timer instead.
     clearTimeout(externalTimer);
     externalTimer = setTimeout(endExternal, 250);
   }
@@ -739,13 +739,13 @@
     endExternal();
     const links = droppedLinks(event.dataTransfer);
     if (links.length === 0) {
-      toasts.show("Kein Link gefunden. Nur http- und https-Adressen.", true);
+      toasts.show("No link found. Only http and https addresses.", true);
       return;
     }
     saveLinks(links, target);
   }
 
-  /** Ort für Links von außen; ohne passendes Ziel die aktuelle Ansicht. */
+  /** Place for links from outside; without a matching target the current view. */
   function externalTarget(value: string | null): Place {
     const target = parseTarget(value);
     const place = target === undefined || target === "root" ? undefined : dropPlace(target);
@@ -773,30 +773,30 @@
     const parts = [];
     if (saved > 0) {
       parts.push(
-        `${saved === 1 ? "Bookmark" : `${saved} Bookmarks`} gespeichert in ${placeName(tree, place, "Unsortiert")}`,
+        `${saved === 1 ? "Bookmark" : `${saved} bookmarks`} saved in ${placeName(tree, place, "Unsorted")}`,
       );
     }
-    if (duplicates > 0) parts.push(`${duplicates} schon vorhanden`);
-    if (failed > 0) parts.push(`${failed} fehlgeschlagen`);
+    if (duplicates > 0) parts.push(`${duplicates} already present`);
+    if (failed > 0) parts.push(`${failed} failed`);
     toasts.show(parts.join(", "), saved === 0);
   }
 
-  // Natives Ziehen von Elementen der eigenen Seite (z. B. Ordner-Links) unterbinden,
-  // sonst würde SEBO seine eigenen Adressen als Bookmark speichern.
+  // Prevent native dragging of the page's own elements (e.g. folder links),
+  // otherwise SEBO would save its own addresses as bookmarks.
   function dragstart(event: DragEvent) {
     event.preventDefault();
   }
 
   const VIEW_LABELS: Record<ViewMode, [string, IconName]> = {
-    cards: ["Karten", "cards"],
-    list: ["Liste", "list"],
-    compact: ["Kompakt", "compact"],
+    cards: ["Cards", "cards"],
+    list: ["List", "list"],
+    compact: ["Compact", "compact"],
   };
 
   const SORT_LABELS: Record<SortMode, string> = {
-    new: "Neueste zuerst",
-    old: "Älteste zuerst",
-    name: "Nach Name",
+    new: "Newest first",
+    old: "Oldest first",
+    name: "By name",
   };
 
   reload();
@@ -820,7 +820,7 @@
   ondragstart={dragstart}
 />
 
-<a class="skip" href="#inhalt" inert={menuOpen}>Zum Inhalt springen</a>
+<a class="skip" href="#content" inert={menuOpen}>Skip to content</a>
 
 <div class="layout" class:menu-open={menuOpen}>
   <aside id="sidebar">
@@ -849,7 +849,7 @@
     type="button"
     class="backdrop"
     tabindex="-1"
-    aria-label="Menü schließen"
+    aria-label="Close menu"
     onclick={() => (menuOpen = false)}
   ></button>
 
@@ -862,12 +862,12 @@
       <button
         type="button"
         class="icon menu"
-        aria-label="Menü"
+        aria-label="Menu"
         aria-controls="sidebar"
         aria-expanded={menuOpen}
         onclick={() => {
           menuOpen = !menuOpen;
-          // Tastatur: Fokus ins Menü, damit Tab nicht im verdeckten Inhalt landet.
+          // Keyboard: focus into the menu, so Tab doesn't end up in the hidden content.
           if (menuOpen) tick().then(() => document.querySelector<HTMLElement>("#sidebar a")?.focus());
         }}
       >
@@ -876,7 +876,7 @@
 
       <div class="heading">
         {#if (breadcrumbs.length > 0 || currentGroup) && !searching}
-          <nav class="crumbs" aria-label="Pfad">
+          <nav class="crumbs" aria-label="Path">
             {#if currentGroup}
               {@const target = { kind: "group", id: currentGroup.id } as const}
               <a href={routePath(target)} onclick={(event) => linkClick(target, event)}>
@@ -898,7 +898,7 @@
         <button
           type="button"
           class="icon"
-          aria-label="Aktionen für diesen Ordner"
+          aria-label="Actions for this folder"
           aria-haspopup="menu"
           onclick={(event) => current && folderMenu(current, event, event.currentTarget)}
         >
@@ -909,7 +909,7 @@
         <button
           type="button"
           class="icon"
-          aria-label="Aktionen für Gruppe {group.name}"
+          aria-label="Actions for group {group.name}"
           aria-haspopup="menu"
           onclick={(event) => groupMenu(group, event, event.currentTarget)}
         >
@@ -920,19 +920,19 @@
       <button
         type="button"
         class="add"
-        aria-label="Hinzufügen"
+        aria-label="Add"
         onclick={() => (dialog = { kind: "add" })}
       >
         <Icon name="plus" />
-        <span>Hinzufügen</span>
+        <span>Add</span>
       </button>
 
       <div class="search">
         <Icon name="search" />
         <input
           type="search"
-          placeholder="Suchen …"
-          aria-label="Bookmarks durchsuchen"
+          placeholder="Search …"
+          aria-label="Search bookmarks"
           autocomplete="off"
           spellcheck="false"
           enterkeyhint="go"
@@ -943,7 +943,7 @@
       </div>
 
       <div class="options">
-        <div class="views" role="group" aria-label="Ansicht">
+        <div class="views" role="group" aria-label="View">
           {#each VIEW_MODES as mode (mode)}
             <button
               type="button"
@@ -963,15 +963,15 @@
           class="icon group-toggle"
           class:active={isGrouped}
           aria-pressed={isGrouped}
-          aria-label="Nach Ordnern gruppieren"
-          title="Nach Ordnern gruppieren"
+          aria-label="Group by folder"
+          title="Group by folder"
           disabled={unsortedRoute && !searching}
           onclick={toggleGrouped}
         >
           <Icon name="group" />
         </button>
         <select
-          aria-label="Sortierung"
+          aria-label="Sorting"
           value={sort}
           disabled={searching}
           onchange={(event) => setSort(event.currentTarget.value as SortMode)}
@@ -983,17 +983,17 @@
       </div>
     </header>
 
-    <main id="inhalt" tabindex="-1" class:selecting={selectingBookmarks}>
+    <main id="content" tabindex="-1" class:selecting={selectingBookmarks}>
       {#if loadError}
         <div class="notice" role="alert">
           <span>{loadError}</span>
-          <button type="button" class="secondary" onclick={() => reload()}>Erneut versuchen</button>
+          <button type="button" class="secondary" onclick={() => reload()}>Try again</button>
         </div>
       {/if}
 
       {#if searching && result.total > hits.length}
         <p class="limit">
-          Die besten {hits.length} von {result.total} Treffern. Für weitere die Suche verfeinern.
+          The best {hits.length} of {result.total} hits. Refine the search for more.
         </p>
       {/if}
 
@@ -1018,28 +1018,28 @@
       {/if}
 
       {#if library === null && !loadError}
-        <p class="empty">Lade …</p>
+        <p class="empty">Loading …</p>
       {:else if library !== null && visible.length === 0}
         <div class="empty">
           {#if searching}
-            <p>Keine Treffer für „{query.trim()}“.</p>
+            <p>No hits for “{query.trim()}”.</p>
           {:else if route.kind === "favorites"}
-            <p>Noch keine Favoriten.</p>
+            <p>No favorites yet.</p>
             <p class="hint">
-              Über ⋯ oder Rechtsklick „Als Favorit“ wählen oder ein Bookmark auf „Favoriten“ ziehen.
+              Choose “Mark as favorite” via ⋯ or right-click, or drag a bookmark onto “Favorites”.
             </p>
             <a
               class="button"
               href={routePath({ kind: "all" })}
               onclick={(event) => linkClick({ kind: "all" }, event)}
             >
-              Alle Bookmarks
+              All bookmarks
             </a>
           {:else}
-            <p>{route.kind === "all" ? "Noch keine Bookmarks." : "Hier sind keine Bookmarks."}</p>
-            <p class="hint">Ziehe einen Link hierher oder füge ihn hinzu.</p>
+            <p>{route.kind === "all" ? "No bookmarks yet." : "There are no bookmarks here."}</p>
+            <p class="hint">Drag a link here or add one.</p>
             <button type="button" onclick={() => (dialog = { kind: "add" })}>
-              Bookmark hinzufügen
+              Add bookmark
             </button>
           {/if}
         </div>
@@ -1072,20 +1072,20 @@
 
 {#if selectingBookmarks}
   {@const count = selection.count}
-  <div class="selectbar" role="toolbar" aria-label="Ausgewählte Bookmarks">
-    <span class="selected-count" aria-live="polite">{count} ausgewählt</span>
+  <div class="selectbar" role="toolbar" aria-label="Selected bookmarks">
+    <span class="selected-count" aria-live="polite">{count} selected</span>
     <button
       type="button"
       class="secondary"
       onclick={() => selection.set(allSelected ? [] : visible.map((b) => b.id))}
     >
-      {allSelected ? "Keine" : "Alle"}
+      {allSelected ? "None" : "All"}
     </button>
     <button
       type="button"
       class="icon"
-      aria-label={allFavorite ? "Aus Favoriten entfernen" : "Als Favorit"}
-      title={allFavorite ? "Aus Favoriten entfernen" : "Als Favorit"}
+      aria-label={allFavorite ? "Remove from favorites" : "Mark as favorite"}
+      title={allFavorite ? "Remove from favorites" : "Mark as favorite"}
       disabled={count === 0}
       onclick={() => setFavorite([...selection.ids], !allFavorite)}
     >
@@ -1094,8 +1094,8 @@
     <button
       type="button"
       class="icon"
-      aria-label="Verschieben"
-      title="Verschieben"
+      aria-label="Move"
+      title="Move"
       disabled={count === 0}
       onclick={() =>
         (dialog = { kind: "move", target: "bookmark", ids: [...selection.ids], bulk: true })}
@@ -1105,8 +1105,8 @@
     <button
       type="button"
       class="icon danger-text"
-      aria-label="Löschen"
-      title="Löschen"
+      aria-label="Delete"
+      title="Delete"
       disabled={count === 0}
       onclick={() => (dialog = { kind: "deleteBookmarks", ids: [...selection.ids], bulk: true })}
     >
@@ -1115,8 +1115,8 @@
     <button
       type="button"
       class="icon"
-      aria-label="Auswahl beenden"
-      title="Auswahl beenden (Esc)"
+      aria-label="End selection"
+      title="End selection (Esc)"
       onclick={() => selection.clear()}
     >
       <Icon name="close" />
@@ -1132,14 +1132,14 @@
     {:else}
       <Icon name="all" />
     {/if}
-    <span>{ids.length > 1 ? `${ids.length} Bookmarks` : drag.item.label}</span>
+    <span>{ids.length > 1 ? `${ids.length} bookmarks` : drag.item.label}</span>
   </div>
 {/if}
 
 {#if external}
   <div class="drop-hint" aria-hidden="true">
-    Loslassen zum Speichern in
-    <strong>{placeName(tree, externalTarget(drag.target), "Unsortiert")}</strong>
+    Release to save in
+    <strong>{placeName(tree, externalTarget(drag.target), "Unsorted")}</strong>
   </div>
 {/if}
 
@@ -1196,9 +1196,9 @@
 {:else if dialog?.kind === "deleteBookmarks"}
   {@const { ids, bulk } = dialog}
   <ConfirmDialog
-    title={ids.length === 1 ? "Bookmark löschen" : `${ids.length} Bookmarks löschen`}
+    title={ids.length === 1 ? "Delete bookmark" : `Delete ${ids.length} bookmarks`}
     message={deleteMessage(ids)}
-    confirmLabel="Löschen"
+    confirmLabel="Delete"
     onconfirm={() => deleteBookmarks(ids, bulk)}
     onclose={() => (dialog = null)}
   />
@@ -1235,9 +1235,9 @@
 {:else if dialog?.kind === "leaveGroup"}
   {@const group = dialog.group}
   <ConfirmDialog
-    title="Gruppe „{group.name}“ verlassen?"
+    title="Leave group “{group.name}”?"
     message={leaveMessage(group)}
-    confirmLabel={group.members.length <= 1 ? "Verlassen und löschen" : "Verlassen"}
+    confirmLabel={group.members.length <= 1 ? "Leave and delete" : "Leave"}
     onconfirm={() => leaveGroup(group)}
     onclose={() => (dialog = null)}
   />
@@ -1507,7 +1507,7 @@
     color: var(--muted);
   }
 
-  /* Platz für die Aktionsleiste, damit die letzten Einträge erreichbar bleiben */
+  /* Room for the action bar, so the last entries stay reachable */
   main.selecting {
     padding-bottom: 7rem;
   }
@@ -1545,14 +1545,14 @@
     color: var(--danger);
   }
 
-  /* Breite Seitenleiste: Leiste über dem Inhalt mittig */
+  /* Wide sidebar: bar centered above the content */
   @media (min-width: 801px) {
     .selectbar {
       left: calc(50% + 8.25rem);
     }
   }
 
-  /* Handy und schmale Fenster: Seitenleiste als ausklappbares Menü. */
+  /* Phones and narrow windows: sidebar as a collapsible menu. */
   @media (max-width: 800px) {
     .layout {
       display: block;
@@ -1595,7 +1595,7 @@
       padding: 0.5rem 1rem;
     }
 
-    /* Werkzeugleiste scrollt hier mit: Abschnittsüberschriften ganz oben anheften. */
+    /* The toolbar scrolls along here: stick section headings to the very top. */
     .content {
       --toolbar-height: 0px !important;
     }

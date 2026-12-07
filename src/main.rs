@@ -27,7 +27,7 @@ use std::{process::ExitCode, sync::Arc};
 use config::Config;
 use state::AppState;
 
-const USAGE: &str = "Verwendung: sebo [serve | add-user <name> | delete-user <name> | list-users \
+const USAGE: &str = "Usage: sebo [serve | add-user <name> | delete-user <name> | list-users \
                      | reset-2fa <name> | reset-password <name>]";
 
 fn main() -> ExitCode {
@@ -43,7 +43,7 @@ fn main() -> ExitCode {
         (Some("reset-2fa"), Some(name)) => cli(|ctx| reset_2fa(ctx, &name)),
         (Some("reset-password"), Some(name)) => cli(|ctx| reset_password(ctx, &name)),
         (Some("add-user" | "delete-user" | "reset-2fa" | "reset-password"), None) => {
-            eprintln!("Bitte einen Benutzernamen angeben.\n{USAGE}");
+            eprintln!("Please specify a username.\n{USAGE}");
             ExitCode::FAILURE
         }
         (Some("-h") | Some("--help"), _) => {
@@ -51,14 +51,14 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         (Some(other), _) => {
-            eprintln!("Unbekannter Befehl: {other}\n{USAGE}");
+            eprintln!("Unknown command: {other}\n{USAGE}");
             ExitCode::FAILURE
         }
     }
 }
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
-    eprintln!("Fehler: {message}");
+    eprintln!("Error: {message}");
     ExitCode::FAILURE
 }
 
@@ -69,7 +69,7 @@ fn serve() -> ExitCode {
     };
     init_tracing(&config.log_level);
 
-    // Datenbank vorbereiten (synchron, vor dem Start des Servers).
+    // Prepare the database (synchronously, before the server starts).
     let conn = match db::prepare(&config.data_dir) {
         Ok(conn) => conn,
         Err(message) => return fail(message),
@@ -78,24 +78,22 @@ fn serve() -> ExitCode {
         return fail(message);
     }
     if let Err(error) = session::purge_expired(&conn) {
-        return fail(format!(
-            "Abgelaufene Sitzungen konnten nicht gelöscht werden: {error}"
-        ));
+        return fail(format!("Could not delete expired sessions: {error}"));
     }
 
     let images_dir = config.data_dir.join("images");
     if let Err(error) = std::fs::create_dir_all(&images_dir) {
         return fail(format!(
-            "Bildordner {} kann nicht angelegt werden: {error}",
+            "Cannot create image folder {}: {error}",
             images_dir.display()
         ));
     }
-    // Bilder ohne Bookmark (z. B. nach einem Absturz mitten im Abruf) entfernen. Vor dem Start des Abrufs, sonst würden
-    // gerade entstehende Dateien gelöscht.
+    // Remove images without a bookmark (e.g. after a crash in the middle of a fetch).
+    // Before the fetch starts, otherwise files being written would be deleted.
     match library::remove_orphan_images(&conn, &images_dir) {
         Ok(0) => {}
-        Ok(removed) => tracing::info!("{removed} Bilddateien ohne Bookmark entfernt"),
-        Err(error) => tracing::warn!("Bilddateien konnten nicht aufgeräumt werden: {error}"),
+        Ok(removed) => tracing::info!("Removed {removed} image files without a bookmark"),
+        Err(error) => tracing::warn!("Could not clean up image files: {error}"),
     }
     drop(conn);
     restrict_data_dir(&config.data_dir);
@@ -104,11 +102,11 @@ fn serve() -> ExitCode {
         Err(message) => return fail(message),
     };
     if config.allow_private_urls {
-        tracing::info!("ALLOW_PRIVATE_URLS ist aktiv: auch interne Adressen werden abgerufen");
+        tracing::info!("ALLOW_PRIVATE_URLS is active: internal addresses are fetched too");
     }
 
-    // Wenige Benutzer, wenig Last: wenige Threads reichen, auch auf Servern mit
-    // vielen Kernen (Standard wäre ein Thread pro Kern).
+    // Few users, little load: a few threads are enough, even on servers with
+    // many cores (the default would be one thread per core).
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4));
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .worker_threads(threads)
@@ -118,19 +116,17 @@ fn serve() -> ExitCode {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            return fail(format!(
-                "Laufzeitumgebung konnte nicht gestartet werden: {error}"
-            ));
+            return fail(format!("Could not start the runtime: {error}"));
         }
     };
 
     let result = runtime.block_on(async {
         let db = db::Db::open(db::db_path(&config.data_dir))
             .await
-            .map_err(|error| format!("Datenbank kann nicht geöffnet werden: {error}"))?;
+            .map_err(|error| format!("Cannot open database: {error}"))?;
         db.call(|conn| db::configure(conn))
             .await
-            .map_err(|error| format!("Datenbank kann nicht eingerichtet werden: {error}"))?;
+            .map_err(|error| format!("Cannot configure database: {error}"))?;
 
         let state = AppState {
             db,
@@ -149,25 +145,25 @@ fn serve() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            tracing::error!("Server beendet mit Fehler: {message}");
+            tracing::error!("Server stopped with error: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
-/// Hinweis beim Start, solange es noch keinen Benutzer gibt.
+/// Note at startup as long as there is no user yet.
 fn startup_notes(conn: &rusqlite::Connection) -> Result<(), String> {
-    let users = users::count(conn).map_err(|error| format!("Datenbankfehler: {error}"))?;
+    let users = users::count(conn).map_err(|error| format!("Database error: {error}"))?;
     if users == 0 {
         tracing::info!(
-            "Noch kein Benutzer. Konto anlegen mit: docker exec -it sebo add-user <name> \
-             (oder REGISTRATION=true setzen)"
+            "No users yet. Create an account with: docker exec -it sebo add-user <name> \
+             (or set REGISTRATION=true)"
         );
     }
     Ok(())
 }
 
-/// Umgebung für die Befehle im Container.
+/// Context for the commands in the container.
 struct Cli {
     conn: rusqlite::Connection,
     images_dir: std::path::PathBuf,
@@ -195,17 +191,12 @@ fn cli(command: impl FnOnce(&mut Cli) -> Result<(), String>) -> ExitCode {
 
 fn user_id(cli: &Cli, name: &str) -> Result<i64, String> {
     users::find_id(&cli.conn, name)
-        .map_err(|error| format!("Datenbankfehler: {error}"))?
-        .ok_or_else(|| {
-            format!(
-                "Benutzer „{}“ nicht gefunden",
-                users::normalize_username(name)
-            )
-        })
+        .map_err(|error| format!("Database error: {error}"))?
+        .ok_or_else(|| format!("User \"{}\" not found", users::normalize_username(name)))
 }
 
-/// Befehl `add-user <name>`: Passwort abfragen, Konto mit offener
-/// 2FA-Einrichtung anlegen, QR-Code nur hier in der Konsole zeigen.
+/// Command `add-user <name>`: ask for the password, create the account with
+/// pending 2FA setup, show the QR code only here in the console.
 fn add_user(cli: &mut Cli, name: &str) -> Result<(), String> {
     let username = users::validate_username(name).map_err(|error| error.to_string())?;
     if users::find_id(&cli.conn, &username)
@@ -219,68 +210,68 @@ fn add_user(cli: &mut Cli, name: &str) -> Result<(), String> {
     let secret = two_factor::new_secret();
     users::create(&cli.conn, &username, &hash, &secret, false)
         .map_err(|error| error.to_string())?;
-    println!("Benutzer „{username}“ angelegt.");
+    println!("User \"{username}\" created.");
     two_factor::print_setup(&two_factor::setup_url(&secret, &username)?, &username);
     Ok(())
 }
 
-/// Befehl `delete-user <name>`: Konto mit allen eigenen Daten löschen.
+/// Command `delete-user <name>`: delete the account with all its own data.
 fn delete_user(cli: &mut Cli, name: &str) -> Result<(), String> {
     let id = user_id(cli, name)?;
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         println!(
-            "Benutzer „{}“ mit allen eigenen Bookmarks löschen? Gruppen, deren letztes \
-             Mitglied er ist, werden mitgelöscht. Zum Bestätigen „ja“ eingeben:",
+            "Delete user \"{}\" with all their own bookmarks? Groups in which they are \
+             the last member are deleted too. Type \"yes\" to confirm:",
             users::normalize_username(name)
         );
         let mut answer = String::new();
         std::io::stdin()
             .read_line(&mut answer)
             .map_err(|error| error.to_string())?;
-        if answer.trim() != "ja" {
-            return Err("Abgebrochen, nichts gelöscht.".into());
+        if answer.trim() != "yes" {
+            return Err("Cancelled, nothing deleted.".into());
         }
     }
     users::delete_with_files(&mut cli.conn, id, &cli.images_dir)
         .map_err(|error| error.to_string())?;
-    println!("Benutzer gelöscht. Ein Neustart ist nicht nötig.");
+    println!("User deleted. No restart needed.");
     Ok(())
 }
 
-/// Befehl `list-users`.
+/// Command `list-users`.
 fn list_users(cli: &mut Cli) -> Result<(), String> {
     let list = users::list(&cli.conn).map_err(|error| error.to_string())?;
     if list.is_empty() {
-        println!("Noch keine Benutzer.");
+        println!("No users yet.");
     }
     for (name, confirmed) in list {
         let note = if confirmed {
             ""
         } else {
-            "  (2FA noch nicht eingerichtet)"
+            "  (2FA not set up yet)"
         };
         println!("{name}{note}");
     }
     Ok(())
 }
 
-/// Befehl `reset-2fa <name>`: neues Geheimnis, alle Sitzungen des Benutzers
-/// abmelden. Der laufende Server liest den Zustand bei jeder Anfrage aus der
-/// Datenbank, ein Neustart ist daher nicht nötig.
+/// Command `reset-2fa <name>`: new secret, signs out all sessions of the user.
+/// The running server reads the state from the database on every request,
+/// so no restart is needed.
 fn reset_2fa(cli: &mut Cli, name: &str) -> Result<(), String> {
     let id = user_id(cli, name)?;
     let username = users::get(&cli.conn, id)
         .map_err(|e| e.to_string())?
         .username;
     let url = two_factor::reset(&mut cli.conn, id)?;
-    println!("Die Zwei-Faktor-Authentifizierung von „{username}“ wurde zurückgesetzt.");
-    println!("Alle Sitzungen dieses Benutzers wurden abgemeldet. Ein Neustart ist nicht nötig.");
+    println!("Two-factor authentication of \"{username}\" has been reset.");
+    println!("All sessions of this user have been signed out. No restart needed.");
     two_factor::print_setup(&url, &username);
     Ok(())
 }
 
-/// Befehl `reset-password <name>`: neues Passwort setzen und alle Sitzungen
-/// des Benutzers abmelden.
+/// Command `reset-password <name>`: set a new password and sign out all
+/// sessions of the user.
 fn reset_password(cli: &mut Cli, name: &str) -> Result<(), String> {
     let id = user_id(cli, name)?;
     let password = password::read_new_password()?;
@@ -290,12 +281,12 @@ fn reset_password(cli: &mut Cli, name: &str) -> Result<(), String> {
     tx.execute("DELETE FROM sessions WHERE user_id = ?1", [id])
         .map_err(|error| error.to_string())?;
     tx.commit().map_err(|error| error.to_string())?;
-    println!("Passwort geändert, alle Sitzungen dieses Benutzers abgemeldet.");
+    println!("Password changed, all sessions of this user signed out.");
     Ok(())
 }
 
-/// Datenbank und Sicherungen enthalten das 2FA-Geheimnis: den Datenordner
-/// nur für den App-Benutzer zugänglich machen (gilt auch für ältere Dateien).
+/// The database and backups contain the 2FA secret: make the data folder
+/// accessible only to the app user (also applies to older files).
 fn restrict_data_dir(data_dir: &std::path::Path) {
     #[cfg(unix)]
     {
@@ -304,7 +295,7 @@ fn restrict_data_dir(data_dir: &std::path::Path) {
             std::fs::set_permissions(data_dir, std::fs::Permissions::from_mode(0o700))
         {
             tracing::warn!(
-                "Rechte von {} nicht einschränkbar: {error}",
+                "Cannot restrict permissions of {}: {error}",
                 data_dir.display()
             );
         }

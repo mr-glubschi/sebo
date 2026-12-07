@@ -2,18 +2,18 @@
 
 export type Folder = { id: number, parent_id: number | null, 
 /**
- * Gruppe, zu der der Ordner gehört; `None` = eigener Ordner.
+ * Group the folder belongs to; `None` = own folder.
  */
 group_id: number | null, name: string, 
 /**
- * Symbol aus der festen Auswahl im Frontend, `None` = Standard-Ordner.
+ * Icon from the fixed selection in the frontend, `None` = default folder.
  */
 icon: string | null, 
 /**
- * Farbe des Symbols aus der festen Palette im Frontend, `None` = Akzentfarbe.
+ * Color of the icon from the fixed palette in the frontend, `None` = accent color.
  */
 color: string | null, 
 /**
- * Reihenfolge innerhalb der Ebene; bei gleichem Wert nach Namen.
+ * Order within the level; for equal values by name.
  */
 position: number, created_at: number, };

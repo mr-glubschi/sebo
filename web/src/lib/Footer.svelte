@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Link zum Quellcode, vorgeschrieben durch die AGPL (§ 13).
+  // Link to the source code, required by the AGPL (§ 13).
   const SOURCE_URL = "https://github.com/mr-glubschi/sebo";
 </script>
 
 <footer>
-  <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Quellcode</a>
+  <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>
   · AGPL-3.0
 </footer>
 

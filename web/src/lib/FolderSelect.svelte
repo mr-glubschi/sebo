@@ -4,11 +4,11 @@
 
   interface Props {
     tree: Tree;
-    /** Gewählter Ort: Ordner oder der Ort ohne Ordner eines Bereichs. */
+    /** Selected place: a folder or the folderless place of a space. */
     value: Place;
-    /** Ordner, die nicht gewählt werden dürfen (z. B. der Ordner selbst und seine Unterordner). */
+    /** Folders that may not be chosen (e.g. the folder itself and its subfolders). */
     exclude?: Set<number>;
-    /** Beschriftung für „kein Ordner“ (je Bereich). */
+    /** Label for "no folder" (per space). */
     noneLabel: string;
     label: string;
   }

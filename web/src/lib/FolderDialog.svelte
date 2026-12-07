@@ -21,13 +21,13 @@
   interface Props {
     tree: Tree;
     bookmarks: Bookmark[];
-    /** Bestehenden Ordner bearbeiten; ohne: neuen anlegen. */
+    /** Edit an existing folder; without: create a new one. */
     folder?: Folder;
-    /** Vorauswahl für neue Ordner. */
+    /** Preselection for new folders. */
     parent?: Place;
     onclose: () => void;
     onchanged: () => void;
-    /** Ordner wurde gelöscht. */
+    /** The folder was deleted. */
     ondeleted: (folder: Folder) => void;
   }
 
@@ -55,7 +55,7 @@
   let contents = $state<DeleteContents>("move");
   let isEmpty = $state(true);
 
-  // Gewählter Elternordner oder Gruppe ist anderswo weg: oberste Ebene.
+  // The chosen parent folder or group is gone elsewhere: top level.
   $effect(() => {
     if (parent.folder_id !== null && !tree.byId.has(parent.folder_id)) {
       parent = spacePlace(parent.group_id);
@@ -66,7 +66,7 @@
   let busy = $state(false);
   let error = $state("");
 
-  // Ein Ordner darf nicht in sich selbst oder einen seiner Unterordner.
+  // A folder must not go into itself or one of its subfolders.
   const own = $derived(folder ? subtree(tree, folder.id) : new Set<number>());
 
   async function run(action: () => Promise<unknown>) {
@@ -80,7 +80,7 @@
       error = errorText(e);
       if (e instanceof ApiError && (e.status === 404 || e.status === 400)) onchanged();
       if (e instanceof ApiError && e.status === 404 && folder) {
-        toasts.show("Der Ordner wurde inzwischen gelöscht.", true);
+        toasts.show("The folder has been deleted in the meantime.", true);
         onclose();
       }
       return false;
@@ -124,7 +124,7 @@
   }
 </script>
 
-<Modal title={folder ? "Ordner bearbeiten" : "Neuer Ordner"} {onclose}>
+<Modal title={folder ? "Edit folder" : "New folder"} {onclose}>
   <form onsubmit={submit}>
     <label>
       Name
@@ -136,15 +136,15 @@
       {tree}
       bind:value={parent}
       exclude={own}
-      label="Liegt in"
-      noneLabel="Oberste Ebene"
+      label="Located in"
+      noneLabel="Top level"
     />
 
     <fieldset>
-      <legend>Farbe</legend>
+      <legend>Color</legend>
       <div class="colors">
-        <label class="color-option" title="Standard">
-          <input type="radio" bind:group={color} value={null} aria-label="Standard" />
+        <label class="color-option" title="Default">
+          <input type="radio" bind:group={color} value={null} aria-label="Default" />
           <span class="swatch" style:background={folderColor(null)}></span>
         </label>
         {#each FOLDER_COLOR_NAMES as option (option)}
@@ -158,10 +158,10 @@
     </fieldset>
 
     <fieldset>
-      <legend>Symbol</legend>
+      <legend>Icon</legend>
       <div class="icons">
-        <label class="icon-option" title="Standard">
-          <input type="radio" bind:group={icon} value={null} aria-label="Standard" />
+        <label class="icon-option" title="Default">
+          <input type="radio" bind:group={icon} value={null} aria-label="Default" />
           <FolderIcon name={null} {color} />
         </label>
         {#each FOLDER_ICON_NAMES as option (option)}
@@ -179,8 +179,8 @@
     {/if}
 
     <div class="actions">
-      <button type="submit" disabled={busy}>{folder ? "Speichern" : "Anlegen"}</button>
-      <button type="button" class="secondary" onclick={onclose}>Abbrechen</button>
+      <button type="submit" disabled={busy}>{folder ? "Save" : "Create"}</button>
+      <button type="button" class="secondary" onclick={onclose}>Cancel</button>
     </div>
   </form>
 
@@ -188,7 +188,7 @@
     <div class="delete">
       {#if !confirmDelete}
         <button type="button" class="secondary danger-text" onclick={() => (confirmDelete = true)}>
-          Ordner löschen
+          Delete folder
         </button>
       {:else}
         <DeleteFolderChoice
@@ -201,10 +201,10 @@
         <div class="actions">
           <!-- svelte-ignore a11y_autofocus -->
           <button type="button" class="danger" disabled={busy} onclick={remove} autofocus>
-            Wirklich löschen
+            Really delete
           </button>
           <button type="button" class="secondary" onclick={() => (confirmDelete = false)}>
-            Nicht löschen
+            Don't delete
           </button>
         </div>
       {/if}
@@ -317,7 +317,7 @@
     outline-offset: 1px;
   }
 
-  /* Radio unsichtbar, aber per Tastatur erreichbar */
+  /* Radio invisible, but reachable by keyboard */
   .color-option input,
   .icon-option input {
     position: absolute;

@@ -10,7 +10,7 @@
 
   let { onSuccess, oncancel }: Props = $props();
 
-  /** Ab Schritt 2: Geheimnis für die App; das Konto entsteht erst mit dem Code. */
+  /** From step 2: secret for the app; the account is only created with the code. */
   let pending = $state<Registration | null>(null);
   let username = $state("");
   let password = $state("");
@@ -25,7 +25,7 @@
     event.preventDefault();
     if (busy) return;
     if (password !== repeat) {
-      error = "Die Passwörter stimmen nicht überein.";
+      error = "The passwords do not match.";
       return;
     }
     busy = true;
@@ -59,15 +59,15 @@
 </script>
 
 <main class="card">
-  <h1>Konto erstellen</h1>
+  <h1>Create account</h1>
 
   {#if !pending}
     <form onsubmit={start}>
       <UsernameInput bind:value={username} autofocus />
-      <p class="hint">3–32 Zeichen: Kleinbuchstaben, Ziffern sowie . _ -</p>
+      <p class="hint">3–32 characters: lowercase letters, digits and . _ -</p>
 
       <label>
-        Passwort (mindestens {MIN_PASSWORD} Zeichen)
+        Password (at least {MIN_PASSWORD} characters)
         <input
           type="password"
           bind:value={password}
@@ -78,7 +78,7 @@
         />
       </label>
       <label>
-        Passwort wiederholen
+        Repeat password
         <input type="password" bind:value={repeat} autocomplete="new-password" required />
       </label>
 
@@ -87,19 +87,19 @@
       {/if}
 
       <div class="actions">
-        <button type="submit" disabled={busy}>{busy ? "Weiter …" : "Weiter"}</button>
-        <button type="button" class="secondary" onclick={oncancel}>Zurück zur Anmeldung</button>
+        <button type="submit" disabled={busy}>{busy ? "Continue …" : "Continue"}</button>
+        <button type="button" class="secondary" onclick={oncancel}>Back to sign-in</button>
       </div>
     </form>
   {:else}
     <form onsubmit={confirm}>
       <p>
-        Die Zwei-Faktor-Authentifizierung ist Pflicht. Das Konto <strong>{username}</strong> wird erst
-        angelegt, wenn du einen Code aus der App bestätigst (innerhalb von 15 Minuten).
+        Two-factor authentication is required. The account <strong>{username}</strong> is only
+        created once you confirm a code from the app (within 15 minutes).
       </p>
       <TotpSecret setup={pending} />
       <label>
-        Code aus der App
+        Code from the app
         <!-- svelte-ignore a11y_autofocus -->
         <input
           type="text"
@@ -117,8 +117,8 @@
       {/if}
 
       <div class="actions">
-        <button type="submit" disabled={busy}>{busy ? "Prüfe …" : "Konto erstellen"}</button>
-        <button type="button" class="secondary" onclick={oncancel}>Abbrechen</button>
+        <button type="submit" disabled={busy}>{busy ? "Checking …" : "Create account"}</button>
+        <button type="button" class="secondary" onclick={oncancel}>Cancel</button>
       </div>
     </form>
   {/if}

@@ -1,12 +1,12 @@
-// Mehrfachauswahl: entweder Bookmarks (Hauptbereich) oder Ordner (Seitenleiste).
+// Multi-select: either bookmarks (main area) or folders (sidebar).
 
 export type SelectionKind = "bookmark" | "folder";
 
 class Selection {
   kind = $state<SelectionKind | null>(null);
-  /** Wird bei jeder Änderung ersetzt, damit Svelte sie bemerkt. */
+  /** Replaced on every change so Svelte notices it. */
   ids = $state<ReadonlySet<number>>(new Set());
-  /** Zuletzt angeklickter Eintrag, Ausgangspunkt für Umschalt-Klick. */
+  /** Last clicked entry, starting point for shift-click. */
   anchor: number | null = null;
 
   get count() {
@@ -38,7 +38,7 @@ class Selection {
     this.ids = new Set(ids);
   }
 
-  /** Nicht mehr vorhandene Einträge entfernen (z. B. in einem anderen Tab gelöscht). */
+  /** Remove entries that no longer exist (e.g. deleted in another tab). */
   keep(existing: (id: number) => boolean) {
     if ([...this.ids].every(existing)) return;
     this.ids = new Set([...this.ids].filter(existing));
