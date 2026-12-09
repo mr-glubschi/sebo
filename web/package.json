@@ -15,8 +15,8 @@
     "@leeoniya/ufuzzy": "1.0.19",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tsconfig/svelte": "5.0.9",
-    "lucide": "1.87.0",
-    "svelte": "5.60.0",
+    "lucide": "1.88.0",
+    "svelte": "5.60.2",
     "svelte-check": "4.7.9",
     "typescript": "6.0.3",
     "vite": "8.4.1"
