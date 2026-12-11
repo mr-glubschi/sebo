@@ -6,3 +6,7 @@ web/dist/
 .github/
 .cargo/
 *.md
+.claude/
+CLAUDE.local.md
+.env*
+.DS_Store
