@@ -172,6 +172,157 @@ The files in `backups/` are always consistent and can safely be copied while SEB
 - To move a bookmark or folder, long-press it and drag it onto a folder in the menu. Folders can be reordered this way too: drag them to the top or bottom edge of another folder.
 - The ⋯ button on cards and folders opens the menu with all actions, including “Select” for multi-selection.
 
+## Design principles
+
+SEBO is deliberately small. New features are only added after discussion.
+
+- **Minimal feature set.** A favorite is a single flag, not a step towards tags. Folders can be sorted by dragging, bookmarks cannot.
+- **Multiple users, no admin interface.** Users are managed only through the CLI in the container. Every user manages their own account. There are no roles.
+- **Groups without owners.** All members have equal rights. A group lives until the last member leaves, then everything in it is deleted.
+- **No page content.** Only title, URL, preview image and favicon are stored. No text, no HTML, no archive.
+- **No encryption of the data.** The operator can read all links. End-to-end encryption would prevent the server from fetching images.
+- **Netscape HTML only** for import and export, no vendor-specific formats.
+- **Phones are first-class.** Every UI change is checked on narrow screens and with touch.
+- **Few dependencies.** Only the needed crate features are enabled. Small things (sessions, routing, drag and drop) are written by hand.
+
+### Out of scope
+
+Tags, full-text search, notes, sync extensions, manual sorting of bookmarks, offline mode, encryption of the data, admin interface, roles in groups, live sync between group members, iOS shortcuts with an API token, an arm64 image, subpath deployment, screenshots via headless browser, scheduled image refresh.
+
+## Architecture
+
+| Part | Technology |
+|---|---|
+| Backend | Rust, Axum, SQLite via `tokio-rusqlite` (one connection, WAL), `rusqlite_migration`, `reqwest` + `rustls` (`ring`, `webpki-roots`), `scraper`, `image`, `resvg`, `totp-rs`, `tracing` |
+| Frontend | Svelte 5 + Vite + TypeScript as an SPA (no SvelteKit), uFuzzy, plain CSS, embedded into the binary with `rust-embed` |
+| PWA | `web/public/manifest.webmanifest` and a hand-written service worker `web/public/sw.js` that only caches `/assets/*` (never API or images) |
+| Container | Alpine, amd64 only. The entrypoint sets permissions for `PUID`/`PGID` and switches via `su-exec`. The CLI commands are symlinks to `docker/sebo-as-user`. |
+
+Layout: Rust backend in the project root (`src/`), Svelte frontend in `web/`, Docker files in `docker/`, Unraid template in `unraid/`.
+
+### Data model
+
+- Folders and bookmarks belong to exactly one user or one group (`user_id` or `group_id`, enforced by a `CHECK`). In the backend this is `Space` and `Place { folder_id, group_id }`, in the frontend `Place` with the helpers in `library.ts`. When a folder changes space, its whole subtree moves along.
+- Favorites are per user (table `favorites`), also for bookmarks in groups.
+- Folders are at most 32 levels deep (`library::MAX_FOLDER_LEVELS`, same as the import limit). This bounds recursion when merging and keeps the export complete.
+- Folder order: `folders.position` per level, ties broken by name. New, imported and moved folders go to the end.
+- Folder icons are a fixed selection from Lucide, folder colors a fixed palette; the database stores only the name or key.
+- API types are generated from Rust with `ts-rs` into `web/src/lib/bindings/`.
+
+### Frontend
+
+- **Drag and drop** is written by hand (`web/src/lib/drag.svelte.ts`) with pointer events; touch starts dragging after a long press. Drop targets are marked with `data-drop` (folder ID, `none` = unsorted, `root` = top level, `fav` = favorites, `g:<id>` = a group's unsorted or top level). Folder rows also carry `data-reorder`: the top and bottom 30 % mean “before”/“after”, the middle “into”; expanded folders only accept “before”. Native dragging within the page is prevented.
+- **Context menu** (`menu.svelte.ts`, `ContextMenu.svelte`): right-click or the ⋯ button, a bottom sheet on phones. A long press stays a drag.
+- **Multi-selection** (`selection.svelte.ts`) holds either bookmarks or folders. Bulk actions use `POST /api/bookmarks/bulk`, `/api/folders/bulk-delete` and `/api/folders/merge`, each in one transaction. Merging combines subfolders with the same name like the import does.
+- **Folder tree:** your own top level is stored under `null`, a group's under `rootKey(group)`.
+- **Grouped view** (`library::groupByFolder`, stored as `sebo.grouped`): sections in tree order, own folders and unsorted first, then each group. The grouped order is also the order for range selection and “All”.
+- **Appearance** (`theme.svelte.ts`): system → light → dark, stored as `sebo.theme`, applied in `main.ts` before mounting so there is no flash; it also adjusts `theme-color`.
+- **Folder colors** (`folderColors.ts`, `--folder-*` in `app.css`) are one Catppuccin color each; no color means the accent. In Mocha all reach 3:1 contrast against the sidebar; in Latte the light shades cannot, and the palette takes precedence over the contrast rule. Selection and drop markers therefore stay subtle in Latte. Placeholders without an image get a palette color per hostname (`Thumb.svelte`).
+
+### Routes
+
+`/` favorites (start page), `/all`, `/unsorted` (own), `/g/<id>` (a group's unsorted), `/f/<id>` (a folder).
+
+### Fetching titles and images
+
+Fetching runs in the background, driven by `meta_status` in the database, so it survives restarts. At most 4 fetches run in parallel, free slots are filled right away, and the queue is processed newest first so a large `refresh-images` does not hold up new bookmarks. Status `skipped` means an internal address that is saved but not fetched.
+
+Each image kind is a list of candidates in fixed priority, tried until one can be fetched and processed:
+
+- **Preview image:** `og:image` → `twitter:image` → `itemprop="image"` → `rel="image_src"`
+- **Icon:** `apple-touch-icon` → web app manifest icon (only without a touch icon) → `rel="icon"` → `/apple-touch-icon.png` → `/favicon.ico` → icons of the home page
+
+Attempts are capped per bookmark; whatever was found before the 30-second deadline is kept. Fallbacks are only tried if the server answered (an HTTP error, not an unreachable host). After 3 aborted attempts a bookmark is marked `failed`. Preview images are cropped to the card ratio 1.91:1 before scaling and stored as JPEG, icons as PNG, both always re-encoded. Images are written under a temporary name first and only taken over if the bookmark still exists unchanged. On startup, image files without a bookmark and leftover `*.new` files are deleted.
+
+`title_auto` marks a title the fetch may replace; an empty title is set to the hostname right away.
+
+### Import and export
+
+Netscape HTML in both directions (`netscape.rs`). The import runs in one transaction, merges folders with the same name at the same place and skips duplicate URLs, so a second import does not duplicate anything. Non-UTF-8 files are read as Windows-1252. Imports go into your own space; the export contains each group as a top-level folder. Folder order is kept; favorites, icons and colors are lost on export.
+
+### Persistence and backups
+
+All data lives under `/data`: `app.db`, `images/` and `backups/`. A daily copy `sebo-YYYYMMDD.db` is kept for 7 days; before every migration SEBO writes `sebo-before-migration-v<N>-<time>.db`. Migrations are immutable once released. A database with a higher version than the binary knows is not touched. 2.0 was a fresh start: the migrations begin at `001_schema.sql`, there is no code for data from 1.x.
+
+### Library API and caching
+
+`GET /api/library` returns the whole library with an ETag. The frontend sends it when polling (`If-None-Match`) and gets `304` if nothing changed; the response itself stays `no-store`. Library API and static files are gzip-compressed, `/api/auth/*` is not (no compression of secrets next to reflected data). A pure favorite toggle or bulk move does not change `updated_at`, because image URLs carry `?v=updated_at` and would all reload. Long lists are rendered incrementally (150 per step) instead of with virtual scrolling.
+
+## Security model
+
+- **Sign-in** is username + password (argon2, at least 12 characters) + TOTP. Two-factor authentication is mandatory. Usernames are `[a-z0-9._-]`, 3–32 characters, and are lowercased everywhere they are entered.
+- **No user enumeration.** Unknown users get a dummy password and code check and the same error message. Invitations answer the same way for unknown names, members, duplicates and full inboxes; declining is invisible. Other users' folders, bookmarks, groups and images answer `404`, never `403`.
+- **Failed attempts** slow down per username (3 free, up to 5 minutes) and globally (20 free per 15 minutes, up to 60 seconds, not reset by success). Attempts with the correct password but a wrong code count for 24 hours, so TOTP codes cannot be tried slowly.
+- **Sessions** are cookies (`__Host-` prefix with HTTPS, `SameSite=Lax` plus an `Origin` check on changing requests). They expire after 30 days without use. Changing the password or setting up TOTP again signs out the user's other sessions; `reset-password` and `reset-2fa` sign out all of them. Every account action requires password + code.
+- **Recovery codes** are Crockford Base32, 12 characters; O/0 and I/L/1 are corrected on input. The database only stores hashes of session tokens and recovery codes.
+- **Registration** (`REGISTRATION=true`) creates the account only after the first code is confirmed. Pending registrations live in memory only (15 minutes, at most 50 open, 20 starts per 10 minutes, 5 wrong codes).
+- **QR codes** only appear in the console of the CLI command or in the browser during setup, never in the log.
+- **SSRF protection.** Every fetch of a foreign URL goes through one function that checks the IP after DNS resolution, pins it and checks every redirect. Internal addresses are only fetched with `ALLOW_PRIVATE_URLS=true`.
+- **Input limits.** HTML 1 MB (only the head is parsed), images 5 MB plus a pixel limit, SVG without external resources, imports 20 MB / 50,000 bookmarks / 10,000 folders. Foreign HTML is checked for deep nesting before parsing. CPU-heavy work runs in a limited pool; image processing at most 2 at a time, 10 seconds each.
+- **`/share`** never triggers anything automatically, because foreign pages can navigate there.
+- **Frontend.** Strict CSP, no inline script, no raw HTML. Titles and URLs from foreign pages are only rendered as text; links use the server-checked URL and `rel="noopener noreferrer"`. Images are served from SEBO itself, never as SVG.
+- **Container.** Runs with `--read-only --cap-drop=ALL --cap-add=CHOWN,SETUID,SETGID --security-opt=no-new-privileges`; the data folder is 700 and files 600 (`umask 077`), because the database contains the 2FA secrets.
+
+## Development
+
+```sh
+cargo run                    # backend on 127.0.0.1:8080, data in ./data (.cargo/config.toml)
+cd web && npm run dev        # frontend with hot reload, proxies /api to the backend
+```
+
+Checks (all run in CI, run them before every commit):
+
+```sh
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test                   # also regenerates the TypeScript bindings in web/src/lib/bindings/
+cargo deny check
+cd web && npm run check && npm test
+```
+
+- `cargo test` writes the API types to `web/src/lib/bindings/`; commit them. CI fails if they are outdated.
+- `cargo test -- --ignored` runs the tests that need the real internet.
+- `npm test` in `web/` tests the pure frontend logic (`library.ts`, `dropTarget.ts`, `qr.ts`) with Node directly, without a test framework. Logic that should be tested lives in `.ts` files without runes.
+- `npm run e2e` in `web/` (after `npm run build`, needs Playwright installed globally) runs the browser tests: registration, groups, invitations, account, phone view.
+- CI also builds the image and runs `.github/scripts/smoke-test.sh` against it with the hardening options of the Unraid template.
+
+### Styling
+
+Colors come exclusively from [Catppuccin](https://catppuccin.com/palette/): Latte for light, Mocha for dark, accent Mauve. `app.css` defines each palette value once as `--ctp-*: light-dark(Latte, Mocha)`; everything else refers to these variables. The appearance is forced via `data-theme` on `<html>` (sets `color-scheme`), so there are no `prefers-color-scheme` queries. Transparency is `color-mix(..., transparent)` of a palette color. The PNG icons are rendered from `web/public/icon.svg`.
+
+### Secret scanning
+
+The repository has a `.gitleaks.toml`. Set up the local pre-commit hook once (it is not versioned, `gitleaks` via Homebrew):
+
+```sh
+cat > .git/hooks/pre-commit <<'HOOK'
+#!/bin/sh
+command -v gitleaks >/dev/null 2>&1 || { echo "gitleaks missing: brew install gitleaks" >&2; exit 1; }
+exec gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml
+HOOK
+chmod +x .git/hooks/pre-commit
+```
+
+## Performance
+
+Reference values (release build, 10,000 bookmarks):
+
+| Metric | Value |
+|---|---|
+| Memory (server) | 17–21 MB |
+| Import | 0.1 s |
+| `GET /api/library` | 36 ms, 133 KB gzip |
+| Frontend JS memory at 5000 bookmarks | ~33 MB |
+
+Tokio runs with 2–4 worker threads regardless of the number of cores.
+
+## Releasing
+
+- Versions follow SemVer. Incompatible changes (data format, environment variables, volume) need a new major version and are described in the release notes, because the Unraid template uses `latest` and updates automatically, including major versions.
+- A pull request that changes the shipped app bumps the version in `Cargo.toml`, `Cargo.lock`, `web/package.json` and `web/package-lock.json` and names it in the title, e.g. `Folder colors (v2.2.0)`. CI, Dependabot and docs-only pull requests get no version of their own.
+- After the merge, tag `vX.Y.Z` on `main` and push the tag, then create the GitHub release with release notes. **The tag is the deployment:** `release.yml` builds the image, runs the smoke test and publishes `ghcr.io/mr-glubschi/sebo` as `X.Y.Z`, `X.Y`, `X` and `latest`.
+- Base images in the Dockerfile are pinned by digest; Dependabot keeps them and all other dependencies up to date.
+
 ## License
 
 SEBO is licensed under the [GNU Affero General Public License v3.0](LICENSE). You may freely use, modify and share SEBO. Anyone who distributes a modified version or runs it as a web service for others must make the modified source code available under the same license.

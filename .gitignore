@@ -11,3 +11,5 @@ Thumbs.db
 # Agent files (local only)
 .claude/
 CLAUDE.local.md
+
+!.env.example

@@ -1383,8 +1383,8 @@ mod tests {
             "https://example.com/"
         );
         assert_eq!(
-            parse_url("http://192.168.1.10:8123").unwrap().as_str(),
-            "http://192.168.1.10:8123/"
+            parse_url("http://192.168.1.5:8123").unwrap().as_str(),
+            "http://192.168.1.5:8123/"
         );
         assert!(parse_url("javascript:alert(1)").is_err());
         assert!(parse_url("file:///etc/passwd").is_err());

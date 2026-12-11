@@ -1,0 +1,8 @@
+# Default rules plus one exception: the smoke test uses a fixed throwaway
+# password for a temporary container, it is not a secret.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throwaway test credentials"
+paths = ['''^\.github/scripts/smoke-test\.sh$''']
