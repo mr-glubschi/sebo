@@ -94,13 +94,16 @@ impl Fetcher {
     pub fn new(allow_private: bool) -> Result<Self, String> {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|error| format!("TLS setup failed: {error}"))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        // ring stays on purpose (#27): rustls deprecates its default provider because it
+        // has no post-quantum key exchange. The risk is low here, TLS is only used to
+        // fetch public pages for titles and images; aws-lc-rs was not chosen.
+        #[expect(deprecated, reason = "ring has no post-quantum key exchange, see #27")]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .map_err(|error| format!("TLS setup failed: {error}"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
 
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
