@@ -28,6 +28,7 @@ Architecture, security model, development, performance and releasing are describ
 - Keep `security::LoginGuard` as it is (per username + global, not IP-based, wrong-code attempts count 24 h).
 - Code check and session creation in one transaction. Every account action goes through `account_api::confirm`.
 - Fetch foreign URLs only via `net::Fetcher`, never directly with reqwest.
+- rustls stays on the `ring` provider, don't switch to `aws-lc-rs` without discussion (#27, see README “Fetching titles and images”).
 - Limit all foreign input; check foreign HTML with `meta::nesting_within` before parsing; run CPU-heavy work only via `worker::run_limited`.
 - `/share` must not trigger anything automatically.
 - Migrations are immutable after release; changes always as a new migration.
