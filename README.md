@@ -234,6 +234,8 @@ Each image kind is a list of candidates in fixed priority, tried until one can b
 
 Attempts are capped per bookmark; whatever was found before the 30-second deadline is kept. Fallbacks are only tried if the server answered (an HTTP error, not an unreachable host). After 3 aborted attempts a bookmark is marked `failed`. Preview images are cropped to the card ratio 1.91:1 before scaling and stored as JPEG, icons as PNG, both always re-encoded. Images are written under a temporary name first and only taken over if the bookmark still exists unchanged. On startup, image files without a bookmark and leftover `*.new` files are deleted.
 
+TLS uses rustls with the `ring` provider. rustls deprecates `ring::default_provider()` because ring has no post-quantum key exchange (X25519MLKEM768); SEBO keeps it anyway (#27). TLS only fetches public pages for titles and images, so the practical risk is low; switching to `aws-lc-rs` was deliberately not chosen. The one call site in `net.rs` carries `#[expect(deprecated)]`.
+
 `title_auto` marks a title the fetch may replace; an empty title is set to the hostname right away.
 
 ### Import and export
