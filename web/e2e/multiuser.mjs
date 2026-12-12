@@ -79,6 +79,15 @@ await anna.screenshot({ path: OUT + "/01-login.png" });
 const a = await register(anna, "Anna", "anna");
 await anna.screenshot({ path: OUT + "/02-home.png" });
 
+// Sidebar shows the app icon in front of the name
+const brand = anna.locator("nav .brand");
+check((await brand.innerText()).trim() === "SEBO", "sidebar brand text");
+check(await brand.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0), "sidebar icon loaded");
+for (const path of ["/icon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"]) {
+  const response = await anna.request.get(BASE + path);
+  check(response.ok(), `${path} served`);
+}
+
 // A duplicate name is rejected
 const ctx3 = await browser.newContext();
 const eve = await ctx3.newPage();

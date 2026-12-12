@@ -153,7 +153,7 @@
 </script>
 
 <nav aria-label="Folders">
-  <div class="brand">SEBO</div>
+  <div class="brand"><img src="/icon.svg" alt="" width="28" height="28" />SEBO</div>
 
   <ul class="fixed">
     <li>
@@ -425,10 +425,19 @@
   }
 
   .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     padding: 0.25rem 0.5rem 0.75rem;
     color: var(--accent);
     font-size: 1.2rem;
     font-weight: 700;
+  }
+
+  .brand img {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
   }
 
   .fixed {
