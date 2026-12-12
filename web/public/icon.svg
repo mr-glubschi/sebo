@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#8839ef"/>
-  <path d="M168 112h176a24 24 0 0 1 24 24v264l-112-72-112 72V136a24 24 0 0 1 24-24z" fill="#eff1f5"/>
-  <path d="M208 200h96" stroke="#8839ef" stroke-width="28" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="v1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4befe"/><stop offset="1" stop-color="#9098cc"/></linearGradient><filter id="w2" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="12" stdDeviation="0" flood-color="#62688c" flood-opacity=".7"/></filter></defs><rect width="512" height="512" rx="115" fill="url(#v1)"/><g filter="url(#w2)"><rect x="118" y="104" width="276" height="26" rx="12" fill="#cdd6f4" /><path d="M130 114H382V408L256 344L130 408Z" fill="#181825"/><rect x="130" y="114" width="252" height="22" rx="0" fill="#fab387" /><g transform="translate(66.56 49.96) scale(0.74)"><g fill="none" stroke="#b4befe" stroke-width="28"><circle cx="160" cy="246" r="58"/><circle cx="352" cy="246" r="58"/></g><circle cx="172" cy="234" r="22" fill="#cdd6f4"/><circle cx="364" cy="234" r="22" fill="#cdd6f4"/><rect x="226" y="306" width="60" height="24" rx="6" fill="#fab387"/></g></g></svg>

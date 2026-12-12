@@ -290,7 +290,7 @@ cd web && npm run check && npm test
 
 ### Styling
 
-Colors come exclusively from [Catppuccin](https://catppuccin.com/palette/): Latte for light, Mocha for dark, accent Mauve. `app.css` defines each palette value once as `--ctp-*: light-dark(Latte, Mocha)`; everything else refers to these variables. The appearance is forced via `data-theme` on `<html>` (sets `color-scheme`), so there are no `prefers-color-scheme` queries. Transparency is `color-mix(..., transparent)` of a palette color. The PNG icons are rendered from `web/public/icon.svg`.
+Colors come exclusively from [Catppuccin](https://catppuccin.com/palette/): Latte for light, Mocha for dark, accent Mauve. `app.css` defines each palette value once as `--ctp-*: light-dark(Latte, Mocha)`; everything else refers to these variables. The appearance is forced via `data-theme` on `<html>` (sets `color-scheme`), so there are no `prefers-color-scheme` queries. Transparency is `color-mix(..., transparent)` of a palette color. The app icon (`web/public/icon.svg` and the PNGs next to it) comes from the author's icon set and is copied in as finished files; `icon-maskable-512.png` is the full-bleed variant with the motif scaled into the 80 % safe zone. `icon-512.png` is also the container icon in the Unraid template.
 
 ### Secret scanning
 
